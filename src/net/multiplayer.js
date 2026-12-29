@@ -1,7 +1,11 @@
 /**
- * Serverless online multiplayer layer using MQTT over TLS WebSockets (WSS).
- * Works directly from static GitHub Pages across mobile networks (CGNAT/4G/5G) & Wi-Fi
- * with automatic multi-broker failover and host-authoritative state synchronization.
+ * Resilient serverless online multiplayer over MQTT TLS WebSockets (WSS).
+ * Features:
+ * - Retained authoritative state topic (instant sync on join & reconnect)
+ * - Live event topic + idempotent action queue (actionId dedup)
+ * - Persistent playerId in localStorage + seat reclaim on reconnect
+ * - Tab visibilitychange & browser online auto-resync
+ * - Multi-broker automatic failover (HiveMQ WSS -> EMQX WSS)
  */
 
 import mqtt from 'mqtt';
@@ -20,11 +24,12 @@ import { chooseBotMove } from '../engine/botAi.js';
 import { generateRoomCode, generateId } from '../engine/rng.js';
 
 export const BROKERS = [
-  { id: 0, name: 'EMQX WSS', url: 'wss://broker.emqx.io:8084/mqtt' },
-  { id: 1, name: 'HiveMQ WSS', url: 'wss://broker.hivemq.com:8884/mqtt' },
+  { id: 0, name: 'HiveMQ WSS', url: 'wss://broker.hivemq.com:8884/mqtt' },
+  { id: 1, name: 'EMQX WSS', url: 'wss://broker.emqx.io:8084/mqtt' },
 ];
 
-const TOPIC_PREFIX = 'chinczyk_lvk4z_v1';
+const TOPIC_PREFIX = 'chinczyk_lvk4z_v2';
+const OFFLINE_GRACE_MS = 65000;
 
 export class GameSession {
   constructor({ onStateChange, onReaction, onStatusChange, onError }) {
@@ -45,19 +50,36 @@ export class GameSession {
     this.state = createInitialState();
 
     this._lastSeen = new Map();
+    this._processedActions = [];
+    this._processedSet = new Set();
+    this._outboundQueue = [];
     this._intervals = [];
     this._botTimer = null;
     this._joinRetryTimer = null;
     this._hasReceivedSync = false;
     this._destroyed = false;
+
+    this._onVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        this._handleWakeup();
+      }
+    };
+    this._onOnline = () => this._handleWakeup();
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this._onVisibilityChange);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', this._onOnline);
+    }
   }
 
   _loadOrCreatePlayerId() {
     try {
-      const saved = sessionStorage.getItem('chinczyk_pid');
+      const saved = localStorage.getItem('chinczyk_pid');
       if (saved) return saved;
       const fresh = generateId('plr');
-      sessionStorage.setItem('chinczyk_pid', fresh);
+      localStorage.setItem('chinczyk_pid', fresh);
       return fresh;
     } catch {
       return generateId('plr');
@@ -72,23 +94,43 @@ export class GameSession {
     }
   }
 
+  _handleWakeup() {
+    if (this.mode !== 'online' || this._destroyed || !this.client) return;
+    if (!this.connected) {
+      this._emitStatus('connecting', 'Wznawianie połączenia...');
+      try {
+        this.client.reconnect();
+      } catch {
+        // mqtt auto-reconnects
+      }
+      return;
+    }
+    if (this.isHost) {
+      this._publishRetainedState();
+    } else {
+      this._sendAction({ type: 'PING', playerId: this.myId });
+      this._sendAction({ type: 'SYNC_REQ', playerId: this.myId });
+    }
+  }
+
   setMyName(name) {
     const clean = (name || '').trim().slice(0, 18);
     this.myName = clean;
     try {
       if (clean) localStorage.setItem('chinczyk_name', clean);
     } catch {
-      // ignore storage quota errors
+      // ignore
     }
 
     if (this.mode === 'local' || this.isHost) {
       const me = this.state.players.find((p) => p.id === this.myId);
       if (me && clean) {
         me.name = clean;
+        this.state.seq += 1;
         this._broadcastState();
       }
-    } else if (this.connected) {
-      this._publishToHost({ type: 'UPDATE_NAME', playerId: this.myId, name: clean });
+    } else if (this.mode === 'online') {
+      this._sendAction({ type: 'UPDATE_NAME', playerId: this.myId, name: clean });
     }
   }
 
@@ -104,9 +146,6 @@ export class GameSession {
     return url.toString();
   }
 
-  /**
-   * Starts a local / offline game lobby (supports hot-seat humans + AI bots).
-   */
   startLocalLobby(playerName) {
     this.disconnect();
     this.mode = 'local';
@@ -117,16 +156,12 @@ export class GameSession {
 
     this.state = createInitialState();
     addPlayerToLobby(this.state, { id: this.myId, name: this.myName || 'Gracz 1', isBot: false });
-    // Pre-populate 1 AI bot so user can immediately play or add more players/bots
     addPlayerToLobby(this.state, { id: generateId('bot'), name: 'Bot Marek', isBot: true });
 
-    this._emitStatus('local', 'Tryb lokalny (offline)');
+    this._emitStatus('local', 'Tryb lokalny');
     this._broadcastState();
   }
 
-  /**
-   * Creates an online multiplayer room as host.
-   */
   async createOnlineRoom(playerName) {
     this.disconnect();
     this.mode = 'online';
@@ -136,19 +171,18 @@ export class GameSession {
     this.state = createInitialState();
     addPlayerToLobby(this.state, { id: this.myId, name: this.myName || 'Host', isBot: false });
 
-    this._emitStatus('connecting', 'Tworzenie pokoju online...');
+    this._emitStatus('connecting', 'Tworzenie pokoju...');
 
     const connected = await this._connectWithFailover();
     if (!connected) {
-      this._emitStatus('error', 'Nie udało się połączyć z serwerem przekaźnikowym.');
-      this.onError?.('Brak połączenia z serwerem online. Sprawdź internet lub spróbuj ponownie.');
+      this._emitStatus('error', 'Brak połączenia z serwerem');
+      this.onError?.('Nie udało się połączyć z serwerem online. Spróbuj ponownie.');
       return false;
     }
 
-    const toHostTopic = this._topic('to_host');
-    this.client.subscribe(toHostTopic, { qos: 1 });
+    await this._subscribeTopics([this._topic('actions')]);
 
-    // Periodic heartbeat & presence check
+    // Periodic heartbeat & generous presence check (65s grace for background tabs)
     this._intervals.push(
       setInterval(() => {
         if (!this.connected) return;
@@ -157,28 +191,26 @@ export class GameSession {
         for (const p of this.state.players) {
           if (p.id === this.myId || p.isBot) continue;
           const seen = this._lastSeen.get(p.id) || now;
-          const isOnline = now - seen < 22000;
+          const isOnline = now - seen < OFFLINE_GRACE_MS;
           if (p.connected !== isOnline) {
             p.connected = isOnline;
             changed = true;
           }
         }
         if (changed) {
+          this.state.seq += 1;
           this._broadcastState();
         } else {
-          this._publishFromHost({ type: 'HOST_HEARTBEAT', seq: this.state.seq, ts: now });
+          this._publishEvent({ type: 'HOST_PING', seq: this.state.seq, ts: now });
         }
-      }, 5000)
+      }, 10000)
     );
 
-    this._emitStatus('connected', `Pokój ${this.roomCode} aktywny`);
+    this._emitStatus('connected', `Pokój ${this.roomCode}`);
     this._broadcastState();
     return true;
   }
 
-  /**
-   * Joins an existing online multiplayer room via room code & optional broker index.
-   */
   async joinOnlineRoom(roomCode, playerName, brokerIndex = 0) {
     const normalized = (roomCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (!normalized || normalized.length < 4) {
@@ -194,53 +226,51 @@ export class GameSession {
     this._hasReceivedSync = false;
     this.setMyName(playerName || 'Gracz');
 
-    this._emitStatus('connecting', `Łączenie z pokojem ${this.roomCode}...`);
+    this._emitStatus('connecting', `Łączenie z ${this.roomCode}...`);
 
     const ok = await this._connectSingleBroker(BROKERS[this.brokerIndex]);
     if (!ok) {
-      this._emitStatus('error', 'Nie udało się połączyć z pokojem.');
-      this.onError?.('Błąd połączenia z serwerem. Spróbuj ponownie za chwilę.');
+      this._emitStatus('error', 'Błąd połączenia');
+      this.onError?.('Nie udało się połączyć z pokojem. Sprawdź połączenie i spróbuj ponownie.');
       return false;
     }
 
-    const fromHostTopic = this._topic('from_host');
-    this.client.subscribe(fromHostTopic, { qos: 1 }, () => {
-      this._sendJoinRequest();
-    });
+    await this._subscribeTopics([this._topic('state'), this._topic('events')]);
+    this._sendJoinRequest();
 
-    // Retry JOIN until host responds with state sync
     let joinAttempts = 0;
     this._joinRetryTimer = setInterval(() => {
-      if (this._hasReceivedSync || !this.connected) {
+      if (this._hasReceivedSync) {
         clearInterval(this._joinRetryTimer);
         this._joinRetryTimer = null;
         return;
       }
+      if (!this.connected) return;
       joinAttempts += 1;
-      if (joinAttempts > 8) {
+      if (joinAttempts > 10) {
         clearInterval(this._joinRetryTimer);
         this._joinRetryTimer = null;
-        this._emitStatus('error', 'Pokój nie odpowiada (host mógł go zamknąć).');
-        this.onError?.('Host pokoju nie odpowiada. Upewnij się, że znajomy ma otwartą grę i poprawny link.');
+        this._emitStatus('error', 'Pokój nie odpowiada');
+        this.onError?.('Host pokoju nie odpowiada. Upewnij się, że znajomy ma otwarty pokój.');
         return;
       }
       this._sendJoinRequest();
-    }, 2000);
+    }, 1800);
 
-    // Client heartbeat
+    // Keep-alive ping so host knows we are connected
     this._intervals.push(
       setInterval(() => {
         if (this.connected && this._hasReceivedSync) {
-          this._publishToHost({ type: 'PING', playerId: this.myId });
+          this._sendAction({ type: 'PING', playerId: this.myId });
         }
-      }, 6000)
+      }, 12000)
     );
 
     return true;
   }
 
   _sendJoinRequest() {
-    this._publishToHost({
+    this._sendAction({
       type: 'JOIN',
       playerId: this.myId,
       name: this.myName || 'Gracz',
@@ -256,16 +286,24 @@ export class GameSession {
     return false;
   }
 
+  _subscribeTopics(topics) {
+    return new Promise((resolve) => {
+      if (!this.client) return resolve();
+      this.client.subscribe(topics, { qos: 1 }, () => resolve());
+    });
+  }
+
   _connectSingleBroker(broker) {
     return new Promise((resolve) => {
       let settled = false;
-      const clientId = `chinczyk_${this.myId}_${Math.random().toString(16).slice(2, 6)}`;
+      const clientId = `ch_${this.myId.slice(-8)}_${Math.random().toString(16).slice(2, 7)}`;
       const client = mqtt.connect(broker.url, {
         clientId,
         clean: true,
-        connectTimeout: 7000,
-        reconnectPeriod: 3000,
-        keepalive: 30,
+        connectTimeout: 6000,
+        reconnectPeriod: 1500,
+        keepalive: 20,
+        resubscribe: true,
       });
 
       const timeout = setTimeout(() => {
@@ -278,7 +316,7 @@ export class GameSession {
           }
           resolve(false);
         }
-      }, 7500);
+      }, 6500);
 
       client.on('connect', () => {
         this.connected = true;
@@ -288,26 +326,43 @@ export class GameSession {
           this.client = client;
           resolve(true);
         } else {
-          // Reconnected after drop
-          const subTopic = this.isHost ? this._topic('to_host') : this._topic('from_host');
-          client.subscribe(subTopic, { qos: 1 });
-          if (!this.isHost) {
-            this._sendJoinRequest();
+          // Recovered after a network drop!
+          if (this.isHost) {
+            client.subscribe(this._topic('actions'), { qos: 1 });
+            this._publishRetainedState();
+          } else {
+            client.subscribe([this._topic('state'), this._topic('events')], { qos: 1 }, () => {
+              this._sendJoinRequest();
+              this._flushOutboundQueue();
+            });
           }
-          this._emitStatus('connected', `Połączono ponownie (${this.roomCode})`);
+          this._emitStatus('connected', `Pokój ${this.roomCode}`);
         }
       });
 
       client.on('message', (topic, payloadBuf) => {
+        const raw = payloadBuf.toString();
+        if (!raw) return;
         try {
-          const msg = JSON.parse(payloadBuf.toString());
-          if (this.isHost && topic === this._topic('to_host')) {
+          const msg = JSON.parse(raw);
+          if (this.isHost && topic === this._topic('actions')) {
             this._handleHostInbound(msg);
-          } else if (!this.isHost && topic === this._topic('from_host')) {
-            this._handleGuestInbound(msg);
+          } else if (!this.isHost) {
+            if (topic === this._topic('state')) {
+              this._handleGuestStateSnapshot(msg);
+            } else if (topic === this._topic('events')) {
+              this._handleGuestEvent(msg);
+            }
           }
         } catch (err) {
-          console.warn('Invalid network message', err);
+          console.warn('Ignored malformed message', err);
+        }
+      });
+
+      client.on('reconnect', () => {
+        if (settled && !this._destroyed) {
+          this.connected = false;
+          this._emitStatus('connecting', 'Ponowne łączenie...');
         }
       });
 
@@ -337,18 +392,58 @@ export class GameSession {
     return `${TOPIC_PREFIX}/${this.roomCode}/${channel}`;
   }
 
-  _publishToHost(payload) {
-    if (!this.client || !this.connected) return;
-    this.client.publish(this._topic('to_host'), JSON.stringify(payload), { qos: 1 });
+  _sendAction(payload) {
+    const wrapped = { ...payload, actionId: generateId('act') };
+    if (!this.client || !this.connected) {
+      // Queue non-ping actions so brief drops never lose a roll or move
+      if (payload.type !== 'PING') {
+        this._outboundQueue.push(wrapped);
+        if (this._outboundQueue.length > 12) this._outboundQueue.shift();
+      }
+      return;
+    }
+    this.client.publish(this._topic('actions'), JSON.stringify(wrapped), { qos: 1 });
   }
 
-  _publishFromHost(payload) {
+  _flushOutboundQueue() {
+    if (!this.client || !this.connected || !this._outboundQueue.length) return;
+    const pending = [...this._outboundQueue];
+    this._outboundQueue = [];
+    for (const msg of pending) {
+      this.client.publish(this._topic('actions'), JSON.stringify(msg), { qos: 1 });
+    }
+  }
+
+  _publishRetainedState() {
     if (!this.client || !this.connected) return;
-    this.client.publish(this._topic('from_host'), JSON.stringify(payload), { qos: 1 });
+    this.client.publish(
+      this._topic('state'),
+      JSON.stringify({ type: 'STATE_SNAPSHOT', state: this.state }),
+      { qos: 1, retain: true }
+    );
+  }
+
+  _publishEvent(payload) {
+    if (!this.client || !this.connected) return;
+    this.client.publish(this._topic('events'), JSON.stringify(payload), { qos: 1 });
+  }
+
+  _isDuplicateAction(actionId) {
+    if (!actionId) return false;
+    if (this._processedSet.has(actionId)) return true;
+    this._processedSet.add(actionId);
+    this._processedActions.push(actionId);
+    if (this._processedActions.length > 200) {
+      const oldest = this._processedActions.shift();
+      this._processedSet.delete(oldest);
+    }
+    return false;
   }
 
   _handleHostInbound(msg) {
     if (!msg || !msg.type) return;
+    if (this._isDuplicateAction(msg.actionId)) return;
+
     const senderId = msg.playerId;
     if (senderId) {
       this._lastSeen.set(senderId, Date.now());
@@ -360,6 +455,23 @@ export class GameSession {
 
     switch (msg.type) {
       case 'JOIN': {
+        // Reclaim disconnected seat with same name if user switched browsers mid-game
+        const existingById = this.state.players.find((p) => p.id === senderId);
+        if (!existingById && this.state.phase !== 'lobby' && msg.name) {
+          const reclaim = this.state.players.find(
+            (p) => !p.isBot && !p.connected && p.name.toLowerCase() === msg.name.trim().toLowerCase()
+          );
+          if (reclaim) {
+            const oldId = reclaim.id;
+            reclaim.id = senderId;
+            reclaim.connected = true;
+            this.state.turnOrder = this.state.turnOrder.map((id) => (id === oldId ? senderId : id));
+            this.state.rankings = this.state.rankings.map((id) => (id === oldId ? senderId : id));
+            this.state.seq += 1;
+            this._broadcastState();
+            break;
+          }
+        }
         addPlayerToLobby(this.state, {
           id: senderId,
           name: msg.name || 'Gracz',
@@ -369,8 +481,12 @@ export class GameSession {
         this._broadcastState();
         break;
       }
+      case 'SYNC_REQ': {
+        this._publishRetainedState();
+        this._publishEvent({ type: 'STATE_EVENT', state: this.state, event: null });
+        break;
+      }
       case 'PING':
-        // Presence already updated above
         break;
       case 'UPDATE_NAME': {
         const target =
@@ -417,7 +533,7 @@ export class GameSession {
           emoji: msg.emoji,
           ts: Date.now(),
         };
-        this._publishFromHost(reaction);
+        this._publishEvent(reaction);
         this.onReaction?.(reaction);
         break;
       }
@@ -440,33 +556,53 @@ export class GameSession {
     }
   }
 
-  _handleGuestInbound(msg) {
+  _handleGuestStateSnapshot(msg) {
+    if (!msg || !msg.state) return;
+    const isInitialOrCatchup =
+      !this._hasReceivedSync ||
+      this.state.players.length === 0 ||
+      msg.state.seq > this.state.seq + 1;
+
+    if (!this._hasReceivedSync) {
+      this._hasReceivedSync = true;
+      this._emitStatus('connected', `Pokój ${this.roomCode}`);
+    }
+    if (isInitialOrCatchup) {
+      this.state = msg.state;
+      this.onStateChange?.(this.state, null);
+    }
+  }
+
+  _handleGuestEvent(msg) {
     if (!msg || !msg.type) return;
 
-    if (msg.type === 'STATE_SYNC') {
+    if (msg.type === 'STATE_EVENT' && msg.state) {
       if (!this._hasReceivedSync) {
         this._hasReceivedSync = true;
-        this._emitStatus('connected', `Połączono z pokojem ${this.roomCode}`);
+        this._emitStatus('connected', `Pokój ${this.roomCode}`);
       }
-      this.state = msg.state;
-      this.onStateChange?.(this.state, msg.event || null);
+      if (msg.state.seq >= this.state.seq) {
+        this.state = msg.state;
+        this.onStateChange?.(this.state, msg.event || null);
+      }
     } else if (msg.type === 'REACTION') {
       this.onReaction?.(msg);
+    } else if (msg.type === 'HOST_PING') {
+      if (typeof msg.seq === 'number' && msg.seq > this.state.seq) {
+        this._sendAction({ type: 'SYNC_REQ', playerId: this.myId });
+      }
     }
   }
 
   _broadcastState(event = null) {
     if (this.mode === 'online' && this.isHost && this.connected) {
-      this._publishFromHost({
-        type: 'STATE_SYNC',
-        state: this.state,
-        event,
-      });
+      this._publishEvent({ type: 'STATE_EVENT', state: this.state, event });
+      this._publishRetainedState();
     }
     this.onStateChange?.(this.state, event);
   }
 
-  // ---- Public Actions (work identically for Host, Guest, and Local mode) ----
+  // ---- Public Actions ----
 
   updateOptions(patch) {
     if (!this.isHost || this.state.phase !== 'lobby') return;
@@ -529,7 +665,7 @@ export class GameSession {
         this._broadcastState();
       }
     } else if (playerId === this.myId) {
-      this._publishToHost({ type: 'SELECT_COLOR', playerId: this.myId, color });
+      this._sendAction({ type: 'SELECT_COLOR', playerId: this.myId, color });
     }
   }
 
@@ -553,8 +689,7 @@ export class GameSession {
       return;
     }
     this._broadcastState(res.event);
-    // Delay bot first move so players enjoy the start draw animation
-    const delay = this.state.options.randomizeStart ? 2400 : 900;
+    const delay = this.state.options.randomizeStart ? 1500 : 450;
     this._scheduleBotIfNeeded(delay);
   }
 
@@ -564,7 +699,7 @@ export class GameSession {
     const res = startGame(this.state);
     if (res.ok) {
       this._broadcastState(res.event);
-      const delay = this.state.options.randomizeStart ? 2400 : 900;
+      const delay = this.state.options.randomizeStart ? 1500 : 450;
       this._scheduleBotIfNeeded(delay);
     }
   }
@@ -580,7 +715,7 @@ export class GameSession {
     if (this.state.phase !== 'playing') return false;
     const active = getActivePlayer(this.state);
     if (!active || active.isBot) return false;
-    if (this.mode === 'local') return true; // Hot-seat: any human on this screen can act
+    if (this.mode === 'local') return true;
     return active.id === this.myId;
   }
 
@@ -596,7 +731,7 @@ export class GameSession {
         this._scheduleBotIfNeeded();
       }
     } else {
-      this._publishToHost({ type: 'ROLL_DICE', playerId: this.myId });
+      this._sendAction({ type: 'ROLL_DICE', playerId: this.myId });
     }
   }
 
@@ -612,7 +747,7 @@ export class GameSession {
         this._scheduleBotIfNeeded();
       }
     } else {
-      this._publishToHost({ type: 'MOVE_PAWN', playerId: this.myId, pawnIndex });
+      this._sendAction({ type: 'MOVE_PAWN', playerId: this.myId, pawnIndex });
     }
   }
 
@@ -630,10 +765,10 @@ export class GameSession {
     if (this.mode === 'local') {
       this.onReaction?.(reaction);
     } else if (this.isHost) {
-      this._publishFromHost(reaction);
+      this._publishEvent(reaction);
       this.onReaction?.(reaction);
     } else {
-      this._publishToHost({ type: 'REACTION', playerId: this.myId, emoji });
+      this._sendAction({ type: 'REACTION', playerId: this.myId, emoji });
     }
   }
 
@@ -652,7 +787,7 @@ export class GameSession {
     if (!active || !active.isBot) return;
 
     if (this.state.turnPhase === 'awaiting_roll') {
-      const delay = customDelay ?? 1150;
+      const delay = customDelay ?? 420;
       this._botTimer = setTimeout(() => {
         if (this.state.phase !== 'playing') return;
         const curr = getActivePlayer(this.state);
@@ -664,7 +799,7 @@ export class GameSession {
         }
       }, delay);
     } else if (this.state.turnPhase === 'awaiting_move') {
-      const delay = customDelay ?? 1100;
+      const delay = customDelay ?? 440;
       this._botTimer = setTimeout(() => {
         if (this.state.phase !== 'playing') return;
         const curr = getActivePlayer(this.state);
@@ -695,11 +830,15 @@ export class GameSession {
       clearInterval(id);
     }
     this._intervals = [];
+    this._outboundQueue = [];
 
     if (this.client) {
       try {
         if (!this.isHost && this.connected) {
-          this._publishToHost({ type: 'LEAVE', playerId: this.myId });
+          this._sendAction({ type: 'LEAVE', playerId: this.myId });
+        } else if (this.isHost && this.connected && this.roomCode) {
+          // Clear retained room state when host explicitly leaves
+          this.client.publish(this._topic('state'), '', { qos: 0, retain: true });
         }
         this.client.end(true);
       } catch {
@@ -712,6 +851,12 @@ export class GameSession {
 
   destroy() {
     this._destroyed = true;
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this._onVisibilityChange);
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', this._onOnline);
+    }
     this.disconnect();
   }
 }

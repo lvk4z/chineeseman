@@ -3,38 +3,31 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>CHIŃCZYK Online — Graj ze Znajomymi</title>
-    <meta
-      name="description"
-      content="Nowoczesny Chińczyk online na GitHub Pages. Graj zdalnie ze znajomymi przez link, 100% uczciwe losowanie CSPRNG, 4 pola bezpieczne i płynne animacje GSAP."
-    />
+    <title>Chińczyk</title>
     <link
       rel="icon"
       type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f172a'/%3E%3Ccircle cx='32' cy='21' r='11' fill='%23ef4444'/%3E%3Cpath d='M16 52c0-11 7-18 16-18s16 7 16 18z' fill='%23ef4444'/%3E%3Ccircle cx='28' cy='18' r='3' fill='%23ffffff' opacity='0.55'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231c1917'/%3E%3Ccircle cx='32' cy='21' r='10' fill='%23dc2626'/%3E%3Cpath d='M18 50c0-10 6-16 14-16s14 6 14 16z' fill='%23dc2626'/%3E%3C/svg%3E"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap"
       rel="stylesheet"
     />
   </head>
   <body>
     <div id="app" class="app-shell">
-      <!-- TOP NAVIGATION BAR -->
-      <header class="topbar" id="topbar">
+      <!-- TOP BAR -->
+      <header class="topbar">
         <div class="topbar-left">
-          <div class="brand" id="brandBtn" title="Chińczyk Online">
-            <span class="brand-logo" aria-hidden="true">
-              <span class="dot red"></span>
-              <span class="dot blue"></span>
-              <span class="dot yellow"></span>
-              <span class="dot green"></span>
+          <div class="brand" id="brandBtn">
+            <span class="brand-mark" aria-hidden="true">
+              <i class="c-red"></i><i class="c-blue"></i><i class="c-yellow"></i><i class="c-green"></i>
             </span>
-            <span class="brand-title">CHIŃCZYK</span>
-            <span class="brand-badge">ONLINE</span>
+            <span class="brand-title">Chińczyk</span>
           </div>
+
           <div class="status-pill hidden" id="statusPill">
             <span class="status-dot" id="statusDot"></span>
             <span id="statusText">Gotowy</span>
@@ -42,128 +35,72 @@
         </div>
 
         <div class="topbar-right">
-          <button class="icon-btn hidden" id="topCopyLinkBtn" title="Kopiuj link zaproszenia">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-            </svg>
-            <span class="btn-label" id="topRoomCodeLabel">Kopiuj link</span>
+          <button class="tb-btn hidden" id="topCopyLinkBtn" title="Kopiuj link do pokoju">
+            <span id="topRoomCodeLabel">Link</span>
           </button>
-
-          <button class="icon-btn" id="fairnessBtn" title="Statystyki rzutów i uczciwość kostki">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              <path d="m9 12 2 2 4-4" />
-            </svg>
-            <span class="btn-label">100% RNG</span>
-          </button>
-
-          <button class="icon-btn" id="rulesBtn" title="Zasady gry">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-              <circle cx="12" cy="12" r="10" />
-              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
-              <line x1="12" y1="17" x2="12.01" y2="17" />
-            </svg>
-            <span class="btn-label">Zasady</span>
-          </button>
-
-          <button class="icon-btn" id="soundBtn" title="Dźwięk wł./wył.">
+          <button class="tb-btn" id="fairnessBtn" title="Statystyki rzutów">RNG</button>
+          <button class="tb-btn" id="rulesBtn" title="Zasady">Zasady</button>
+          <button class="tb-btn icon-only" id="soundBtn" title="Dźwięk">
             <span id="soundIcon">🔊</span>
           </button>
-
-          <button class="icon-btn danger hidden" id="leaveBtn" title="Opuść grę">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-              <polyline points="16 17 21 12 16 7" />
-              <line x1="21" y1="12" x2="9" y2="12" />
-            </svg>
-            <span class="btn-label">Wyjdź</span>
-          </button>
+          <button class="tb-btn danger hidden" id="leaveBtn" title="Wyjdź">Wyjdź</button>
         </div>
       </header>
 
-      <!-- SCREEN 1: HOME / ENTRY -->
+      <!-- SCREEN 1: HOME -->
       <main class="screen screen-home" id="homeScreen">
         <div class="home-card">
-          <div class="home-hero">
-            <div class="hero-pawns" aria-hidden="true">
-              <span class="hero-pawn red"></span>
-              <span class="hero-pawn blue"></span>
-              <span class="hero-pawn green"></span>
-              <span class="hero-pawn yellow"></span>
-            </div>
-            <h1>Klasyczny Chińczyk ze znajomymi</h1>
-            <p class="hero-sub">
-              Zdalna gra przez jeden link, 100% uczciwa kryptograficzna kostka, opcjonalne 4 pola bezpieczne i płynne animacje GSAP.
-            </p>
+          <div class="home-head">
+            <h1>Chińczyk</h1>
+            <p>Gra planszowa online ze znajomymi albo lokalnie.</p>
           </div>
 
-          <!-- Invite Banner (visible if opened via ?room=XXXX) -->
           <div class="invite-banner hidden" id="inviteBanner">
-            <div class="invite-badge">Zaproszenie do pokoju</div>
-            <div class="invite-code" id="inviteRoomCode">------</div>
-            <p>Wpisz swoją nazwę gracza i dołącz do znajomych przy planszy.</p>
+            <span class="invite-label">Dołączasz do pokoju</span>
+            <strong class="invite-code" id="inviteRoomCode">------</strong>
           </div>
 
-          <!-- Player Name Picker -->
           <div class="field-group">
-            <label for="playerNameInput">Twoja nazwa gracza</label>
-            <div class="name-input-row">
+            <label for="playerNameInput">Nazwa gracza</label>
+            <div class="input-row">
               <input
                 type="text"
                 id="playerNameInput"
                 maxlength="18"
-                placeholder="Wpisz swój nick..."
+                placeholder="Twój nick..."
                 autocomplete="nickname"
               />
-              <button type="button" class="btn btn-ghost" id="randomNickBtn" title="Wylosuj zabawną nazwę">
-                🎲 Losuj nick
-              </button>
+              <button type="button" class="btn btn-soft" id="randomNickBtn" title="Losuj nazwę">Losuj</button>
             </div>
           </div>
 
-          <!-- Action Buttons: Invite Mode vs Normal Mode -->
-          <div class="home-actions hidden" id="inviteActions">
-            <button type="button" class="btn btn-primary btn-lg" id="joinInvitedBtn">
-              Dołącz do pokoju
-            </button>
-            <button type="button" class="btn btn-ghost" id="cancelInviteBtn">
-              Wróć do menu głównego
-            </button>
+          <div class="stack hidden" id="inviteActions">
+            <button type="button" class="btn btn-dark btn-full" id="joinInvitedBtn">Dołącz do gry</button>
+            <button type="button" class="btn btn-soft btn-full" id="cancelInviteBtn">Anuluj</button>
           </div>
 
-          <div class="home-actions" id="defaultActions">
-            <button type="button" class="btn btn-primary btn-lg" id="createRoomBtn">
-              <span>🌐 Utwórz pokój online</span>
-              <small>Wygeneruj link dla znajomych</small>
+          <div class="stack" id="defaultActions">
+            <button type="button" class="btn btn-dark btn-full" id="createRoomBtn">
+              Nowy pokój online
             </button>
 
-            <div class="join-code-row">
+            <div class="input-row">
               <input
                 type="text"
                 id="joinCodeInput"
                 maxlength="8"
-                placeholder="Kod pokoju (np. K7M9P2)"
+                placeholder="Kod pokoju"
                 autocomplete="off"
                 spellcheck="false"
               />
-              <button type="button" class="btn btn-secondary" id="joinCodeBtn">
-                Dołącz
-              </button>
+              <button type="button" class="btn btn-soft" id="joinCodeBtn">Dołącz</button>
             </div>
 
-            <div class="divider"><span>lub zagraj od razu</span></div>
+            <div class="sep"><span>albo</span></div>
 
-            <button type="button" class="btn btn-outline" id="localGameBtn">
-              🤖 Gra lokalna / z botami (offline)
+            <button type="button" class="btn btn-outline btn-full" id="localGameBtn">
+              Gra lokalna / z botami
             </button>
-          </div>
-
-          <div class="home-features">
-            <div class="feat-pill">🛡️ Opcja 4 pól bezpiecznych</div>
-            <div class="feat-pill">🎲 100% CSPRNG kostka</div>
-            <div class="feat-pill">🔀 Losowanie baz i pozycji</div>
-            <div class="feat-pill">📱 Działa na telefonie i PC</div>
           </div>
         </div>
       </main>
@@ -171,136 +108,146 @@
       <!-- SCREEN 2: LOBBY -->
       <main class="screen screen-lobby hidden" id="lobbyScreen">
         <div class="lobby-grid">
-          <!-- Left: Room Invite + Players -->
-          <section class="panel lobby-players-panel">
-            <div class="invite-share-card hidden" id="lobbyShareCard">
-              <div class="share-header">
+          <section class="card">
+            <div class="share-box hidden" id="lobbyShareCard">
+              <div class="share-top">
                 <div>
-                  <span class="share-eyebrow">Zaproś znajomych (link działa na każdym urządzeniu)</span>
-                  <div class="share-room-code">
-                    Kod pokoju: <strong id="lobbyRoomCode">------</strong>
-                  </div>
+                  <span class="muted small">Kod pokoju</span>
+                  <div class="room-code-big" id="lobbyRoomCode">------</div>
                 </div>
-                <div class="share-buttons">
-                  <button type="button" class="btn btn-primary btn-sm" id="copyLinkBtn">
-                    📋 Kopiuj link
-                  </button>
-                  <button type="button" class="btn btn-ghost btn-sm hidden" id="nativeShareBtn">
-                    📤 Udostępnij
-                  </button>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-dark btn-sm" id="copyLinkBtn">Kopiuj link</button>
+                  <button type="button" class="btn btn-soft btn-sm hidden" id="nativeShareBtn">Udostępnij</button>
                 </div>
               </div>
               <input type="text" class="share-url-input" id="shareUrlInput" readonly />
             </div>
 
-            <div class="panel-header">
-              <h2>Gracze przy planszy <span class="count-badge" id="playerCountBadge">1/4</span></h2>
-              <div class="lobby-add-actions" id="hostAddActions">
-                <button type="button" class="btn btn-ghost btn-sm hidden" id="addLocalHumanBtn">
-                  + Gracz lokalny
-                </button>
-                <button type="button" class="btn btn-ghost btn-sm" id="addBotBtn">
-                  + Dodaj bota AI
-                </button>
+            <div class="card-head">
+              <h2>Gracze <span class="count-pill" id="playerCountBadge">1/4</span></h2>
+              <div class="btn-row" id="hostAddActions">
+                <button type="button" class="btn btn-soft btn-sm hidden" id="addLocalHumanBtn">+ Gracz</button>
+                <button type="button" class="btn btn-soft btn-sm" id="addBotBtn">+ Bot</button>
               </div>
             </div>
 
             <div class="players-lobby-list" id="lobbyPlayersList"></div>
 
             <div class="spectators-bar hidden" id="lobbySpectatorsBar">
-              <span>👀 Widzowie:</span>
+              <span>Widzowie:</span>
               <span id="lobbySpectatorsNames"></span>
             </div>
 
-            <div class="lobby-hint">
-              Kliknij kropkę koloru obok swojego nicku, aby wybrać bazę — albo użyj losowania!
-            </div>
+            <p class="hint-text">Kliknij kolor obok swojego nicku, żeby zmienić bazę.</p>
           </section>
 
-          <!-- Right: Game Options + Start -->
-          <section class="panel lobby-options-panel">
-            <div class="panel-header">
-              <h2>Ustawienia rozgrywki</h2>
-              <span class="host-only-tag" id="hostSettingsTag">Host</span>
+          <section class="card">
+            <div class="card-head">
+              <h2>Ustawienia</h2>
+              <span class="muted small" id="hostSettingsTag">Host</span>
             </div>
 
             <div class="options-list">
-              <label class="option-toggle">
-                <div class="option-info">
-                  <div class="option-title">🛡️ 4 pola bezpieczne</div>
-                  <div class="option-desc">
-                    4 symetryczne pola z tarczą na rogach planszy, na których nie można zostać zbitym.
-                  </div>
+              <label class="option-row">
+                <div>
+                  <div class="opt-title">4 pola bezpieczne</div>
+                  <div class="opt-desc">Na 4 polach z tarczą nie da się zbić pionka.</div>
                 </div>
                 <input type="checkbox" id="optSafeSquares" checked />
-                <span class="toggle-slider"></span>
+                <span class="switch"></span>
               </label>
 
-              <label class="option-toggle">
-                <div class="option-info">
-                  <div class="option-title">🔀 Losuj kolory baz i kolejność przy starcie</div>
-                  <div class="option-desc">
-                    Automatyczne, uczciwe losowanie koloru bazy oraz kto zaczyna grę.
-                  </div>
+              <label class="option-row">
+                <div>
+                  <div class="opt-title">Losuj bazy i kolejność przy starcie</div>
+                  <div class="opt-desc">Automatyczne losowanie koloru oraz kto zaczyna.</div>
                 </div>
                 <input type="checkbox" id="optRandomizeStart" checked />
-                <span class="toggle-slider"></span>
+                <span class="switch"></span>
               </label>
 
-              <label class="option-toggle">
-                <div class="option-info">
-                  <div class="option-title">🎲 3 próby na szóstkę w bazie</div>
-                  <div class="option-desc">
-                    Klasyczna zasada: gdy wszystkie pionki są w bazie, masz do 3 rzutów na wyrzucenie 6.
-                  </div>
+              <label class="option-row">
+                <div>
+                  <div class="opt-title">3 próby na 6 w bazie</div>
+                  <div class="opt-desc">Klasyczna zasada gdy wszystkie pionki są w bazie.</div>
                 </div>
                 <input type="checkbox" id="optThreeAttempts" checked />
-                <span class="toggle-slider"></span>
+                <span class="switch"></span>
+              </label>
+
+              <label class="option-row">
+                <div>
+                  <div class="opt-title">Zabawne figurki z cieszynkami</div>
+                  <div class="opt-desc">Postacie z numerami 1–4 i cieszynką piłkarską po zbiciu.</div>
+                </div>
+                <input type="checkbox" id="optCharacters" checked />
+                <span class="switch"></span>
               </label>
             </div>
 
-            <div class="lobby-cta-stack">
-              <button type="button" class="btn btn-secondary" id="shuffleNowBtn">
-                🎲 Losuj kolory i kolejność teraz
+            <div class="stack">
+              <button type="button" class="btn btn-soft btn-full" id="shuffleNowBtn">
+                Losuj kolory i kolejność
               </button>
-              <button type="button" class="btn btn-primary btn-lg" id="startGameBtn">
-                🚀 Rozpocznij grę
+              <button type="button" class="btn btn-dark btn-full" id="startGameBtn">
+                Rozpocznij grę
               </button>
-              <div class="guest-wait-msg hidden" id="guestWaitMsg">
-                Czekamy aż host rozpocznie rozgrywkę...
+              <div class="wait-box hidden" id="guestWaitMsg">
+                Czekamy aż host rozpocznie grę...
               </div>
             </div>
           </section>
         </div>
       </main>
 
-      <!-- SCREEN 3: GAME ARENA -->
+      <!-- SCREEN 3: GAME -->
       <main class="screen screen-game hidden" id="gameScreen">
         <div class="game-layout">
-          <!-- Board Column -->
+          <!-- Board Area -->
           <div class="board-column">
+            <!-- Tabletop Toolbar -->
+            <div class="board-toolbar">
+              <div class="seg-group" role="group" aria-label="Widok planszy">
+                <button type="button" class="seg-btn active" id="view2dBtn">2D</button>
+                <button type="button" class="seg-btn" id="view3dBtn">3D</button>
+              </div>
+
+              <button type="button" class="tool-chip" id="rotateBoardBtn" title="Obróć planszę o 90°">
+                ↻ Obróć
+              </button>
+
+              <div class="seg-group" role="group" aria-label="Styl pionków">
+                <button type="button" class="seg-btn active" id="styleCharsBtn">Figurki</button>
+                <button type="button" class="seg-btn" id="styleClassicBtn">Klasyk</button>
+              </div>
+
+              <button type="button" class="tool-chip auto-chip" id="autoModeBtn" aria-pressed="false" title="Automatycznie wykonuj jedyny dostępny ruch">
+                <span class="auto-dot"></span>
+                Auto-ruch
+              </button>
+            </div>
+
             <div class="board-frame" id="boardFrame">
-              <div class="board-svg-wrap" id="boardMount"></div>
+              <div class="board-mount" id="boardMount"></div>
               <div class="floating-reactions-layer" id="reactionsLayer"></div>
             </div>
           </div>
 
-          <!-- Controls & Info Column -->
+          <!-- Compact Controls Sidebar -->
           <aside class="side-column">
-            <!-- Turn & 3D Dice Card -->
-            <div class="panel dice-panel" id="dicePanel">
-              <div class="turn-header">
-                <div class="turn-player-badge">
-                  <span class="turn-color-dot" id="turnColorDot"></span>
+            <div class="card dice-card" id="dicePanel">
+              <div class="turn-top">
+                <div class="turn-who">
+                  <span class="turn-dot" id="turnColorDot"></span>
                   <div>
-                    <div class="turn-label" id="turnLabel">Tura gracza</div>
+                    <div class="turn-sub" id="turnLabel">Tura</div>
                     <div class="turn-name" id="turnPlayerName">---</div>
                   </div>
                 </div>
-                <div class="turn-attempts hidden" id="turnAttemptsBadge">Próba 1/3</div>
+                <span class="attempts-pill hidden" id="turnAttemptsBadge">Próba 1/3</span>
               </div>
 
-              <div class="dice-stage">
+              <div class="dice-row">
                 <div class="dice-scene" id="diceScene" role="button" tabindex="0" aria-label="Rzuć kostką">
                   <div class="dice-cube" id="diceCube">
                     <div class="dice-face face-1"><span class="pip c"></span></div>
@@ -312,29 +259,26 @@
                   </div>
                 </div>
 
-                <div class="dice-action-col">
-                  <button type="button" class="btn btn-primary btn-roll" id="rollDiceBtn">
-                    🎲 RZUĆ KOSTKĄ
+                <div class="dice-controls">
+                  <button type="button" class="btn btn-dark btn-roll" id="rollDiceBtn">
+                    Rzuć kostką
                   </button>
-                  <div class="dice-prompt" id="dicePrompt">Naciśnij przycisk lub Spację</div>
+                  <div class="dice-hint" id="dicePrompt">Spacja: rzut · 1–4: ruch</div>
                 </div>
               </div>
             </div>
 
-            <!-- Players Standings -->
-            <div class="panel players-game-panel">
-              <div class="panel-header compact">
-                <h3>Kolejność gry</h3>
-                <span class="safe-mode-pill" id="gameSafeModePill">🛡️ 4 bezpieczne</span>
+            <div class="card players-card">
+              <div class="card-head compact">
+                <h3>Gracze</h3>
+                <span class="safe-tag" id="gameSafeModePill">4 bezpieczne</span>
               </div>
               <div class="game-players-list" id="gamePlayersList"></div>
             </div>
 
-            <!-- Quick Reactions -->
-            <div class="panel reactions-panel">
-              <span class="reactions-label">Reakcje:</span>
+            <div class="card reactions-card">
               <div class="reactions-row" id="reactionsRow">
-                <button type="button" class="react-btn" data-emoji="🎲">🎲</button>
+                <button type="button" class="react-btn" data-emoji="⚽">⚽</button>
                 <button type="button" class="react-btn" data-emoji="🔥">🔥</button>
                 <button type="button" class="react-btn" data-emoji="😱">😱</button>
                 <button type="button" class="react-btn" data-emoji="😂">😂</button>
@@ -342,63 +286,46 @@
                 <button type="button" class="react-btn" data-emoji="💀">💀</button>
               </div>
             </div>
-
-            <!-- Activity Feed -->
-            <div class="panel log-panel">
-              <div class="panel-header compact">
-                <h3>Dziennik gry</h3>
-              </div>
-              <ul class="log-list" id="gameLogList"></ul>
-            </div>
           </aside>
         </div>
       </main>
 
-      <!-- OVERLAY: START DRAW CEREMONY -->
+      <!-- OVERLAY: START DRAW -->
       <div class="modal-backdrop hidden" id="drawOverlay">
         <div class="modal-card draw-card">
-          <div class="draw-badge">100% UCZCIWE LOSOWANIE CSPRNG</div>
-          <h2>Losowanie kolorów baz i kolejności!</h2>
+          <h2>Losowanie baz i kolejności</h2>
           <div class="draw-slots" id="drawSlots"></div>
           <div class="draw-starter-banner" id="drawStarterBanner"></div>
         </div>
       </div>
 
-      <!-- OVERLAY: VICTORY PODIUM -->
+      <!-- OVERLAY: VICTORY -->
       <div class="modal-backdrop hidden" id="victoryOverlay">
         <canvas class="confetti-canvas" id="confettiCanvas"></canvas>
         <div class="modal-card victory-card">
-          <div class="victory-crown">🏆</div>
-          <h2 id="victoryTitle">Koniec gry!</h2>
-          <p class="victory-sub" id="victorySub">Gratulacje dla zwycięzcy!</p>
+          <div class="victory-icon">🏆</div>
+          <h2 id="victoryTitle">Koniec gry</h2>
+          <p class="muted" id="victorySub"></p>
           <div class="podium-list" id="podiumList"></div>
-          <div class="victory-actions">
-            <button type="button" class="btn btn-primary btn-lg hidden" id="rematchBtn">
-              🔄 Rewanż (nowe losowanie)
-            </button>
-            <button type="button" class="btn btn-secondary hidden" id="backToLobbyBtn">
-              ⚙️ Wróć do lobby
-            </button>
-            <div class="guest-wait-msg hidden" id="victoryGuestMsg">
-              Host może uruchomić rewanż lub wrócić do lobby.
-            </div>
+          <div class="stack">
+            <button type="button" class="btn btn-dark btn-full hidden" id="rematchBtn">Rewanż</button>
+            <button type="button" class="btn btn-soft btn-full hidden" id="backToLobbyBtn">Wróć do lobby</button>
+            <div class="wait-box hidden" id="victoryGuestMsg">Host może rozpocząć rewanż.</div>
           </div>
         </div>
       </div>
 
-      <!-- MODAL: FAIRNESS / RNG STATS -->
+      <!-- MODAL: RNG -->
       <div class="modal-backdrop hidden" id="fairnessModal">
         <div class="modal-card">
-          <div class="modal-header">
-            <h3>🛡️ 100% Uczciwa Kostka (CSPRNG)</h3>
+          <div class="modal-head">
+            <h3>Statystyki kostki (CSPRNG)</h3>
             <button type="button" class="modal-close" data-close-modal="fairnessModal">✕</button>
           </div>
-          <p class="modal-text">
-            Każdy rzut kostką oraz losowanie baz korzysta z kryptograficznego generatora liczb losowych
-            <code>crypto.getRandomValues()</code> z metodą odrzucania (<em>rejection sampling</em>), co gwarantuje
-            dokładnie <strong>1/6 (16,67%)</strong> szans dla każdej ścianki bez jakiegokolwiek obciążenia.
+          <p class="modal-p">
+            Każdy rzut używa <code>crypto.getRandomValues()</code> z rejection sampling — równe 16,67% na każdą ściankę.
           </p>
-          <div class="rng-summary" id="rngSummary">Liczba rzutów w tej grze: 0</div>
+          <div class="rng-summary" id="rngSummary">Rzuty: 0</div>
           <div class="rng-bars" id="rngBars"></div>
         </div>
       </div>
@@ -406,23 +333,21 @@
       <!-- MODAL: RULES -->
       <div class="modal-backdrop hidden" id="rulesModal">
         <div class="modal-card">
-          <div class="modal-header">
-            <h3>📖 Zasady gry w Chińczyka</h3>
+          <div class="modal-head">
+            <h3>Zasady gry</h3>
             <button type="button" class="modal-close" data-close-modal="rulesModal">✕</button>
           </div>
           <ul class="rules-list">
-            <li><strong>Cel gry:</strong> Wprowadź wszystkie 4 swoje pionki z bazy do kolorowego domku na środku planszy.</li>
-            <li><strong>Wyjście z bazy:</strong> Aby wyjść pionkiem na pole startowe, musisz wyrzucić <strong>6</strong>.</li>
-            <li><strong>3 próby w bazie:</strong> Gdy nie masz żadnego ruchomego pionka na planszy, przysługują Ci aż <strong>3 rzuty</strong> w turze na wyrzucenie szóstki.</li>
-            <li><strong>Bonus za szóstkę:</strong> Wyrzucenie 6 daje dodatkowy rzut po wykonaniu ruchu!</li>
-            <li><strong>Zbijanie:</strong> Wejście na pole zajęte przez przeciwnika zbija jego pionek i odsyła go z powrotem do bazy.</li>
-            <li><strong>4 pola bezpieczne (opcja):</strong> 4 symetryczne pola z ikoną tarczy 🛡️ chronią pionki przed zbiciem — pionki różnych kolorów mogą tam stać razem.</li>
-            <li><strong>Wejście do domku:</strong> Wymaga dokładnej liczby oczek. Nie można stanąć na własnym pionku.</li>
+            <li><strong>Wyjście z bazy:</strong> wyrzuć 6. Gdy wszystkie pionki są w bazie, masz 3 próby.</li>
+            <li><strong>Szóstka:</strong> daje dodatkowy rzut po wykonaniu ruchu.</li>
+            <li><strong>Zbijanie:</strong> wejście na przeciwnika odsyła go do bazy (i odpala cieszynkę!).</li>
+            <li><strong>4 pola bezpieczne:</strong> pola z zieloną tarczą chronią przed zbiciem.</li>
+            <li><strong>Sterowanie klawiaturą:</strong> <code>Spacja</code> rzuca kostką, klawisze <code>1 2 3 4</code> wybierają pionek.</li>
+            <li><strong>Auto-ruch:</strong> automatycznie wykonuje ruch, gdy masz tylko jedną możliwą opcję.</li>
           </ul>
         </div>
       </div>
 
-      <!-- TOAST CONTAINER -->
       <div class="toast-container" id="toastContainer"></div>
     </div>
 

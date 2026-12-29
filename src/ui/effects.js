@@ -40,7 +40,7 @@ export function playStartDrawCeremony(drawResult, { overlayEl, slotsEl, bannerEl
 
     // Quick color roulette cycling effect
     let tick = 0;
-    const maxTicks = 10;
+    const maxTicks = 6;
     const interval = setInterval(() => {
       tick += 1;
       sound.playShuffleTick();
@@ -65,35 +65,35 @@ export function playStartDrawCeremony(drawResult, { overlayEl, slotsEl, bannerEl
             num.textContent = `${data.order}.`;
             num.style.background = meta.primary;
             num.style.color = '#fff';
-            pill.textContent = `Baza: ${meta.name}`;
+            pill.textContent = meta.name;
             pill.style.background = meta.primary;
             row.style.borderColor = meta.primary;
 
-            gsap.fromTo(row, { scale: 0.94 }, { scale: 1, duration: 0.25, ease: 'back.out(2)' });
-          }, idx * 140);
+            gsap.fromTo(row, { scale: 0.94 }, { scale: 1, duration: 0.18, ease: 'back.out(2)' });
+          }, idx * 80);
         });
 
         setTimeout(() => {
           const starterMeta = COLOR_META[drawResult.starterColor];
-          bannerEl.textContent = `🎲 Zaczyna ${drawResult.starterName} (${starterMeta.name})!`;
+          bannerEl.textContent = `Zaczyna ${drawResult.starterName} (${starterMeta.name})`;
           sound.playSixRolled();
-          gsap.fromTo(bannerEl, { scale: 0.85, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.3, ease: 'back.out(2)' });
-        }, rowEls.length * 140 + 120);
+          gsap.fromTo(bannerEl, { scale: 0.88, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.2, ease: 'back.out(2)' });
+        }, rowEls.length * 80 + 80);
 
         setTimeout(() => {
           gsap.to(overlayEl.querySelector('.draw-card'), {
-            scale: 0.92,
+            scale: 0.94,
             opacity: 0,
-            duration: 0.26,
+            duration: 0.2,
             onComplete: () => {
               overlayEl.classList.add('hidden');
               gsap.set(overlayEl.querySelector('.draw-card'), { scale: 1, opacity: 1 });
               resolve();
             },
           });
-        }, rowEls.length * 140 + 1350);
+        }, rowEls.length * 80 + 820);
       }
-    }, 85);
+    }, 65);
   });
 }
 

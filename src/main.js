@@ -14,7 +14,6 @@ import {
   launchConfetti,
 } from './ui/effects.js';
 
-// ==================== DOM REFS ====================
 const $ = (id) => document.getElementById(id);
 
 const els = {
@@ -67,9 +66,18 @@ const els = {
   optSafeSquares: $('optSafeSquares'),
   optRandomizeStart: $('optRandomizeStart'),
   optThreeAttempts: $('optThreeAttempts'),
+  optCharacters: $('optCharacters'),
   shuffleNowBtn: $('shuffleNowBtn'),
   startGameBtn: $('startGameBtn'),
   guestWaitMsg: $('guestWaitMsg'),
+
+  // Game Toolbar
+  view2dBtn: $('view2dBtn'),
+  view3dBtn: $('view3dBtn'),
+  rotateBoardBtn: $('rotateBoardBtn'),
+  styleCharsBtn: $('styleCharsBtn'),
+  styleClassicBtn: $('styleClassicBtn'),
+  autoModeBtn: $('autoModeBtn'),
 
   // Game
   boardFrame: $('boardFrame'),
@@ -87,7 +95,6 @@ const els = {
   gameSafeModePill: $('gameSafeModePill'),
   gamePlayersList: $('gamePlayersList'),
   reactionsRow: $('reactionsRow'),
-  gameLogList: $('gameLogList'),
 
   // Overlays & Modals
   drawOverlay: $('drawOverlay'),
@@ -116,9 +123,15 @@ let lastHandledSeq = -1;
 let animChain = Promise.resolve();
 let stopConfetti = null;
 let lastTurnPlayerId = null;
+let autoMoveTimer = null;
+
+let autoMode = loadPref('chinczyk_automode', false);
+let is3DView = loadPref('chinczyk_3d', false);
+let pieceStyle = loadPrefStr('chinczyk_pieces', 'characters');
 
 const board = new BoardRenderer(els.boardMount, {
   onPawnClick: (pawnIndex) => {
+    clearAutoMoveTimer();
     session.movePawn(pawnIndex);
   },
 });
@@ -126,25 +139,62 @@ const board = new BoardRenderer(els.boardMount, {
 const dice3d = new Dice3D(els.diceCube, els.diceScene);
 
 const session = new GameSession({
-  onStateChange: (state, event) => {
-    enqueueStateUpdate(state, event);
-  },
+  onStateChange: (state, event) => enqueueStateUpdate(state, event),
   onReaction: (reaction) => {
     if (currentScreen === 'game') {
       spawnFloatingReaction(els.reactionsLayer, reaction);
     }
   },
-  onStatusChange: (status) => {
-    updateStatusBadge(status);
-  },
-  onError: (msg) => {
-    showToast(els.toastContainer, msg, 'error');
-  },
+  onStatusChange: (status) => updateStatusBadge(status),
+  onError: (msg) => showToast(els.toastContainer, msg, 'error'),
 });
+
+// ==================== PREFERENCES ====================
+function loadPref(key, fallback) {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : v === '1';
+  } catch {
+    return fallback;
+  }
+}
+
+function savePref(key, val) {
+  try {
+    localStorage.setItem(key, val ? '1' : '0');
+  } catch {
+    // ignore
+  }
+}
+
+function loadPrefStr(key, fallback) {
+  try {
+    return localStorage.getItem(key) || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function savePrefStr(key, val) {
+  try {
+    localStorage.setItem(key, val);
+  } catch {
+    // ignore
+  }
+}
+
+function syncToolbarUI() {
+  els.view2dBtn.classList.toggle('active', !is3DView);
+  els.view3dBtn.classList.toggle('active', is3DView);
+  els.styleCharsBtn.classList.toggle('active', pieceStyle === 'characters');
+  els.styleClassicBtn.classList.toggle('active', pieceStyle === 'classic');
+  els.optCharacters.checked = pieceStyle === 'characters';
+  els.autoModeBtn.classList.toggle('active', autoMode);
+  els.autoModeBtn.setAttribute('aria-pressed', String(autoMode));
+}
 
 // ==================== INITIALIZATION ====================
 function init() {
-  // Check URL parameters for invite link (?room=XXXXXX&b=0)
   const params = new URLSearchParams(window.location.search);
   const roomParam = params.get('room');
   const brokerParam = parseInt(params.get('b') || '0', 10);
@@ -158,42 +208,26 @@ function init() {
     els.defaultActions.classList.add('hidden');
   }
 
-  // Pre-fill saved player name or generate a fun one
   const initialName = session.myName || FUN_POLISH_NICKS[secureRandomInt(0, FUN_POLISH_NICKS.length - 1)];
   els.playerNameInput.value = initialName;
-
-  // Sound icon initial state
   els.soundIcon.textContent = sound.muted ? '🔇' : '🔊';
 
-  // Web Share API visibility
   if (typeof navigator !== 'undefined' && navigator.share) {
     els.nativeShareBtn.classList.remove('hidden');
   }
 
-  bindEvents();
-  animateHomeEntrance();
-}
+  board.setPieceStyle(pieceStyle);
+  board.set3DMode(is3DView, false);
+  syncToolbarUI();
 
-function animateHomeEntrance() {
-  gsap.fromTo(
-    '.home-card',
-    { y: 24, opacity: 0, scale: 0.97 },
-    { y: 0, opacity: 1, scale: 1, duration: 0.5, ease: 'power3.out' }
-  );
-  gsap.fromTo(
-    '.hero-pawn',
-    { y: -14, opacity: 0 },
-    { y: 0, opacity: 1, stagger: 0.08, duration: 0.45, ease: 'back.out(2)', delay: 0.15 }
-  );
+  bindEvents();
 }
 
 // ==================== EVENT BINDINGS ====================
 function bindEvents() {
   // Home
   els.randomNickBtn.addEventListener('click', () => {
-    const nick = FUN_POLISH_NICKS[secureRandomInt(0, FUN_POLISH_NICKS.length - 1)];
-    els.playerNameInput.value = nick;
-    gsap.fromTo(els.playerNameInput, { scale: 0.97 }, { scale: 1, duration: 0.2, ease: 'back.out(2)' });
+    els.playerNameInput.value = FUN_POLISH_NICKS[secureRandomInt(0, FUN_POLISH_NICKS.length - 1)];
   });
 
   els.createRoomBtn.addEventListener('click', async () => {
@@ -204,7 +238,7 @@ function bindEvents() {
     if (ok) {
       updateUrlRoom(session.roomCode, session.brokerIndex);
       showScreen('lobby');
-      showToast(els.toastContainer, `Pokój ${session.roomCode} utworzony! Wyślij link znajomym.`, 'success');
+      showToast(els.toastContainer, `Pokój ${session.roomCode} gotowy — wyślij link znajomym.`, 'success');
     }
   });
 
@@ -214,9 +248,7 @@ function bindEvents() {
   });
 
   els.joinInvitedBtn.addEventListener('click', () => {
-    if (invitedRoomCode) {
-      joinByCode(invitedRoomCode, invitedBrokerIndex);
-    }
+    if (invitedRoomCode) joinByCode(invitedRoomCode, invitedBrokerIndex);
   });
 
   els.cancelInviteBtn.addEventListener('click', () => {
@@ -236,24 +268,20 @@ function bindEvents() {
   // Topbar
   els.topCopyLinkBtn.addEventListener('click', copyInviteLink);
   els.copyLinkBtn.addEventListener('click', copyInviteLink);
+
   els.nativeShareBtn.addEventListener('click', async () => {
     const url = session.getShareUrl();
     if (!url || !navigator.share) return;
     try {
-      await navigator.share({
-        title: 'Zagraj ze mną w Chińczyka!',
-        text: `Dołącz do mojego pokoju w Chińczyku (kod: ${session.roomCode})!`,
-        url,
-      });
+      await navigator.share({ title: 'Chińczyk', text: `Pokój ${session.roomCode}`, url });
     } catch {
-      // user cancelled share dialog
+      // cancelled
     }
   });
 
   els.soundBtn.addEventListener('click', () => {
     const muted = sound.toggleMute();
     els.soundIcon.textContent = muted ? '🔇' : '🔊';
-    showToast(els.toastContainer, muted ? 'Dźwięk wyciszony' : 'Dźwięk włączony');
   });
 
   els.fairnessBtn.addEventListener('click', () => {
@@ -264,6 +292,7 @@ function bindEvents() {
   els.rulesBtn.addEventListener('click', () => openModal(els.rulesModal));
 
   els.leaveBtn.addEventListener('click', () => {
+    clearAutoMoveTimer();
     session.disconnect();
     clearUrlRoom();
     lastHandledSeq = -1;
@@ -278,7 +307,7 @@ function bindEvents() {
     showScreen('home');
   });
 
-  // Modal close buttons & backdrop click
+  // Modals
   document.querySelectorAll('[data-close-modal]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const target = $(btn.dataset.closeModal);
@@ -305,16 +334,65 @@ function bindEvents() {
   els.optThreeAttempts.addEventListener('change', () => {
     session.updateOptions({ threeAttemptsFromBase: els.optThreeAttempts.checked });
   });
-
-  els.shuffleNowBtn.addEventListener('click', () => {
-    session.previewRandomizeLobby();
+  els.optCharacters.addEventListener('change', () => {
+    pieceStyle = els.optCharacters.checked ? 'characters' : 'classic';
+    savePrefStr('chinczyk_pieces', pieceStyle);
+    board.setPieceStyle(pieceStyle);
+    syncToolbarUI();
   });
 
-  els.startGameBtn.addEventListener('click', () => {
-    session.startMatch();
+  els.shuffleNowBtn.addEventListener('click', () => session.previewRandomizeLobby());
+  els.startGameBtn.addEventListener('click', () => session.startMatch());
+
+  // Board Toolbar Controls
+  els.view2dBtn.addEventListener('click', () => {
+    is3DView = false;
+    savePref('chinczyk_3d', false);
+    board.set3DMode(false, true);
+    syncToolbarUI();
   });
 
-  // Game Controls
+  els.view3dBtn.addEventListener('click', () => {
+    is3DView = true;
+    savePref('chinczyk_3d', true);
+    board.set3DMode(true, true);
+    syncToolbarUI();
+  });
+
+  els.rotateBoardBtn.addEventListener('click', () => {
+    board.rotateBoard90();
+  });
+
+  els.styleCharsBtn.addEventListener('click', () => {
+    pieceStyle = 'characters';
+    savePrefStr('chinczyk_pieces', pieceStyle);
+    board.setPieceStyle(pieceStyle);
+    syncToolbarUI();
+  });
+
+  els.styleClassicBtn.addEventListener('click', () => {
+    pieceStyle = 'classic';
+    savePrefStr('chinczyk_pieces', pieceStyle);
+    board.setPieceStyle(pieceStyle);
+    syncToolbarUI();
+  });
+
+  els.autoModeBtn.addEventListener('click', () => {
+    autoMode = !autoMode;
+    savePref('chinczyk_automode', autoMode);
+    syncToolbarUI();
+    showToast(
+      els.toastContainer,
+      autoMode ? 'Auto-ruch włączony (wykonuje jedyny dostępny ruch)' : 'Auto-ruch wyłączony'
+    );
+    if (autoMode && currentScreen === 'game') {
+      maybeTriggerAutoMove(session.state);
+    } else {
+      clearAutoMoveTimer();
+    }
+  });
+
+  // Dice Roll
   const triggerRoll = () => {
     if (!board.isAnimating && session.canIActNow() && session.state.turnPhase === 'awaiting_roll') {
       session.rollDice();
@@ -330,27 +408,47 @@ function bindEvents() {
     }
   });
 
-  // Spacebar shortcut to roll dice
+  // Keyboard Controls: Space = roll dice, Keys 1 / 2 / 3 / 4 = select pawn #1..#4
   window.addEventListener('keydown', (e) => {
-    if (currentScreen !== 'game') return;
+    if (currentScreen !== 'game' || board.isAnimating) return;
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
     if (e.code === 'Space') {
-      if (!board.isAnimating && session.canIActNow() && session.state.turnPhase === 'awaiting_roll') {
+      if (session.canIActNow() && session.state.turnPhase === 'awaiting_roll') {
         e.preventDefault();
         session.rollDice();
+      }
+      return;
+    }
+
+    // Keys 1, 2, 3, 4 (top row or numpad)
+    const digitMap = {
+      Digit1: 0, Numpad1: 0, '1': 0,
+      Digit2: 1, Numpad2: 1, '2': 1,
+      Digit3: 2, Numpad3: 2, '3': 2,
+      Digit4: 3, Numpad4: 3, '4': 3,
+    };
+    const pawnIdx = digitMap[e.code] ?? digitMap[e.key];
+    if (pawnIdx !== undefined && session.canIActNow() && session.state.turnPhase === 'awaiting_move') {
+      const active = getActivePlayer(session.state);
+      if (!active) return;
+      const validMoves = getValidMoves(session.state, active.id, session.state.diceValue);
+      if (validMoves.some((m) => m.pawnIndex === pawnIdx)) {
+        e.preventDefault();
+        clearAutoMoveTimer();
+        session.movePawn(pawnIdx);
       }
     }
   });
 
-  // Quick Reactions
+  // Reactions
   els.reactionsRow.querySelectorAll('.react-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       session.sendReaction(btn.dataset.emoji);
-      gsap.fromTo(btn, { scale: 0.8 }, { scale: 1, duration: 0.25, ease: 'back.out(2)' });
     });
   });
 
-  // Victory Actions
+  // Victory
   els.rematchBtn.addEventListener('click', () => {
     hideVictoryOverlay();
     session.rematch();
@@ -365,7 +463,7 @@ function bindEvents() {
 async function joinByCode(rawCode, brokerIdx = 0) {
   const code = (rawCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (code.length < 4) {
-    showToast(els.toastContainer, 'Wpisz poprawny kod pokoju (np. K7M9P2).', 'error');
+    showToast(els.toastContainer, 'Wpisz poprawny kod pokoju.', 'error');
     return;
   }
   const name = getEnteredName();
@@ -407,15 +505,48 @@ async function copyInviteLink() {
   if (!url) return;
   try {
     await navigator.clipboard.writeText(url);
-    showToast(els.toastContainer, 'Skopiowano link zaproszenia! Wyślij go znajomym.', 'success');
+    showToast(els.toastContainer, 'Skopiowano link do pokoju.', 'success');
   } catch {
     els.shareUrlInput.select();
     document.execCommand('copy');
-    showToast(els.toastContainer, 'Skopiowano link zaproszenia!', 'success');
+    showToast(els.toastContainer, 'Skopiowano link.', 'success');
   }
 }
 
-// ==================== SCREEN & STATUS HELPERS ====================
+// ==================== AUTO-MODE (SINGLE VALID MOVE) ====================
+function clearAutoMoveTimer() {
+  if (autoMoveTimer) {
+    clearTimeout(autoMoveTimer);
+    autoMoveTimer = null;
+  }
+}
+
+function maybeTriggerAutoMove(state) {
+  clearAutoMoveTimer();
+  if (!autoMode || state.phase !== 'playing' || state.turnPhase !== 'awaiting_move') return;
+  if (!session.canIActNow() || board.isAnimating) return;
+
+  const active = getActivePlayer(state);
+  if (!active || active.isBot) return;
+
+  const validMoves = getValidMoves(state, active.id, state.diceValue);
+  if (!validMoves.length) return;
+
+  // Auto-move if there is strictly 1 legal move OR every legal move is an identical base spawn
+  const singleChoice = validMoves.length === 1 || validMoves.every((m) => m.isSpawn);
+  if (!singleChoice) return;
+
+  const chosenPawn = validMoves[0].pawnIndex;
+  autoMoveTimer = setTimeout(() => {
+    autoMoveTimer = null;
+    if (!autoMode || board.isAnimating) return;
+    if (session.state.phase === 'playing' && session.state.turnPhase === 'awaiting_move' && session.canIActNow()) {
+      session.movePawn(chosenPawn);
+    }
+  }, 190);
+}
+
+// ==================== SCREEN & STATUS ====================
 function showScreen(name) {
   currentScreen = name;
   els.homeScreen.classList.toggle('hidden', name !== 'home');
@@ -443,13 +574,12 @@ function openModal(modalEl) {
   modalEl.classList.remove('hidden');
   const card = modalEl.querySelector('.modal-card');
   if (card) {
-    gsap.fromTo(card, { scale: 0.92, opacity: 0, y: 14 }, { scale: 1, opacity: 1, y: 0, duration: 0.25, ease: 'back.out(1.6)' });
+    gsap.fromTo(card, { scale: 0.94, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.18, ease: 'power2.out' });
   }
 }
 
 // ==================== STATE & ANIMATION PIPELINE ====================
 function enqueueStateUpdate(state, event) {
-  // Deep clone snapshot so async animation steps never read mutated future state
   const snapshot = structuredClone(state);
   const evCopy = event ? structuredClone(event) : null;
 
@@ -459,42 +589,39 @@ function enqueueStateUpdate(state, event) {
 }
 
 async function processStateUpdate(state, event) {
+  clearAutoMoveTimer();
+
   const isNewEvent = event && event.seq !== lastHandledSeq;
   if (isNewEvent) {
     lastHandledSeq = event.seq;
   }
 
-  // Switch screens according to phase
   if (state.phase === 'lobby') {
     hideVictoryOverlay();
-    if (currentScreen !== 'lobby') {
-      showScreen('lobby');
-    }
+    if (currentScreen !== 'lobby') showScreen('lobby');
     renderLobby(state);
 
     if (isNewEvent && event.type === 'LOBBY_SHUFFLED') {
       sound.playShuffleTick();
       gsap.fromTo(
         '.lobby-player-row',
-        { x: -12, opacity: 0.5 },
-        { x: 0, opacity: 1, stagger: 0.06, duration: 0.3, ease: 'back.out(1.8)' }
+        { x: -10, opacity: 0.5 },
+        { x: 0, opacity: 1, stagger: 0.05, duration: 0.22, ease: 'power2.out' }
       );
       showToast(
         els.toastContainer,
-        `Wylosowano! Zaczyna ${event.drawResult.starterName} (${COLOR_META[event.drawResult.starterColor].name}).`,
+        `Zaczyna ${event.drawResult.starterName} (${COLOR_META[event.drawResult.starterColor].name}).`,
         'success'
       );
     }
     return;
   }
 
-  // Playing or Finished -> Game Screen
   if (currentScreen !== 'game') {
     showScreen('game');
     board.renderState(state, { animatePositions: false });
   }
 
-  // Handle event animations
   if (isNewEvent && event.type === 'GAME_STARTED') {
     hideVictoryOverlay();
     board.renderState(state, { animatePositions: false });
@@ -514,21 +641,20 @@ async function processStateUpdate(state, event) {
   }
 
   if (isNewEvent && event.type === 'DICE_ROLLED') {
-    // Disable button during dice animation
     els.rollDiceBtn.disabled = true;
     board.setPlayableMoves(null, []);
     await dice3d.rollTo(event.roll);
 
     if (event.validMoves.length === 0) {
-      const msg = event.retryInBase
-        ? `Wyrzucono ${event.roll} — została próba na 6!`
-        : `Wyrzucono ${event.roll} — brak możliwego ruchu`;
-      els.dicePrompt.textContent = msg;
-      await sleep(550);
+      els.dicePrompt.textContent = event.retryInBase
+        ? `Wypadło ${event.roll} — kolejna próba`
+        : `Wypadło ${event.roll} — brak ruchu`;
+      await sleep(260);
     }
 
     renderGameHud(state);
     notifyIfMyTurn(state);
+    maybeTriggerAutoMove(state);
     return;
   }
 
@@ -544,12 +670,14 @@ async function processStateUpdate(state, event) {
     return;
   }
 
-  // Fallback full sync (e.g., reconnect / guest late join)
+  // Full snapshot sync (join/reconnect)
   board.renderState(state, { animatePositions: false });
   if (state.diceValue) dice3d.setStatic(state.diceValue);
   renderGameHud(state);
   if (state.phase === 'finished') {
     showVictoryOverlay(state);
+  } else {
+    maybeTriggerAutoMove(state);
   }
 }
 
@@ -570,7 +698,6 @@ function renderLobby(state) {
   const isOnline = session.mode === 'online';
   const isHost = session.isHost;
 
-  // Share Card
   els.lobbyShareCard.classList.toggle('hidden', !isOnline);
   if (isOnline && session.roomCode) {
     els.lobbyRoomCode.textContent = session.roomCode;
@@ -578,7 +705,6 @@ function renderLobby(state) {
     els.topRoomCodeLabel.textContent = `Pokój ${session.roomCode}`;
   }
 
-  // Count badge & host add buttons
   els.playerCountBadge.textContent = `${state.players.length}/4`;
   els.hostAddActions.classList.toggle('hidden', !isHost);
   els.addLocalHumanBtn.classList.toggle('hidden', session.mode !== 'local');
@@ -586,7 +712,6 @@ function renderLobby(state) {
   els.addBotBtn.disabled = isFull;
   els.addLocalHumanBtn.disabled = isFull;
 
-  // Players list
   els.lobbyPlayersList.innerHTML = '';
   const orderMap = new Map();
   if (state.drawResult?.assignments) {
@@ -606,16 +731,16 @@ function renderLobby(state) {
 
     row.innerHTML = `
       <div class="lobby-player-main">
-        <div class="lobby-avatar" style="background: linear-gradient(145deg, ${meta.primary}, ${meta.dark})">${initials}</div>
-        <div class="lobby-player-meta">
+        <div class="lobby-avatar" style="background:${meta.primary}">${initials}</div>
+        <div>
           <div class="lobby-player-name">
             <span class="p-name-text"></span>
             ${isMe ? '<span class="tag me">TY</span>' : ''}
-            ${player.isBot ? '<span class="tag bot">BOT AI</span>' : ''}
+            ${player.isBot ? '<span class="tag bot">BOT</span>' : ''}
             ${!player.connected ? '<span class="tag offline">offline</span>' : ''}
             ${orderNum ? `<span class="tag order">#${orderNum}</span>` : ''}
           </div>
-          <div class="lobby-player-sub">Baza: ${meta.name}</div>
+          <div class="lobby-player-sub">${meta.name}</div>
         </div>
       </div>
       <div class="lobby-player-controls">
@@ -625,15 +750,14 @@ function renderLobby(state) {
 
     row.querySelector('.p-name-text').textContent = player.name;
 
-    // Easy in-lobby rename for own player or local human players
     if (isMe || (session.mode === 'local' && !player.isBot)) {
       const editBtn = document.createElement('button');
       editBtn.type = 'button';
       editBtn.className = 'rename-inline-btn';
-      editBtn.title = 'Zmień nazwę gracza';
+      editBtn.title = 'Zmień nazwę';
       editBtn.textContent = '✏️';
       editBtn.addEventListener('click', () => {
-        const nextName = window.prompt('Podaj nową nazwę gracza (maks. 18 znaków):', player.name);
+        const nextName = window.prompt('Nowa nazwa gracza:', player.name);
         if (nextName && nextName.trim()) {
           if (isMe) {
             els.playerNameInput.value = nextName.trim().slice(0, 18);
@@ -652,7 +776,7 @@ function renderLobby(state) {
       btn.type = 'button';
       btn.className = `color-swatch ${player.color === c ? 'active' : ''}`;
       btn.style.background = COLOR_META[c].primary;
-      btn.title = `Wybierz kolor: ${COLOR_META[c].name}`;
+      btn.title = COLOR_META[c].name;
       btn.disabled = !canPickColor;
       btn.addEventListener('click', () => session.selectColor(player.id, c));
       swatchesWrap.appendChild(btn);
@@ -662,7 +786,6 @@ function renderLobby(state) {
       const rmBtn = document.createElement('button');
       rmBtn.type = 'button';
       rmBtn.className = 'remove-player-btn';
-      rmBtn.title = 'Usuń gracza';
       rmBtn.textContent = '✕';
       rmBtn.addEventListener('click', () => session.removePlayer(player.id));
       row.querySelector('.lobby-player-controls').appendChild(rmBtn);
@@ -671,7 +794,6 @@ function renderLobby(state) {
     els.lobbyPlayersList.appendChild(row);
   }
 
-  // Spectators
   if (state.spectators?.length) {
     els.lobbySpectatorsBar.classList.remove('hidden');
     els.lobbySpectatorsNames.textContent = state.spectators.map((s) => s.name).join(', ');
@@ -679,17 +801,16 @@ function renderLobby(state) {
     els.lobbySpectatorsBar.classList.add('hidden');
   }
 
-  // Options checkboxes
   els.optSafeSquares.checked = Boolean(state.options.safeSquares);
   els.optRandomizeStart.checked = Boolean(state.options.randomizeStart);
   els.optThreeAttempts.checked = Boolean(state.options.threeAttemptsFromBase);
+  els.optCharacters.checked = pieceStyle === 'characters';
 
   els.optSafeSquares.disabled = !isHost;
   els.optRandomizeStart.disabled = !isHost;
   els.optThreeAttempts.disabled = !isHost;
-  els.hostSettingsTag.textContent = isHost ? 'Zarządzasz jako Host' : 'Tylko podgląd';
+  els.hostSettingsTag.textContent = isHost ? 'Host' : 'Podgląd';
 
-  // Action buttons
   els.shuffleNowBtn.classList.toggle('hidden', !isHost);
   els.startGameBtn.classList.toggle('hidden', !isHost);
   els.guestWaitMsg.classList.toggle('hidden', isHost);
@@ -698,72 +819,69 @@ function renderLobby(state) {
   els.shuffleNowBtn.disabled = !canStart;
   els.startGameBtn.disabled = !canStart;
   els.startGameBtn.textContent = canStart
-    ? `🚀 Rozpocznij grę (${state.players.length} graczy)`
-    : 'Dodaj co najmniej 2 graczy';
+    ? `Rozpocznij grę (${state.players.length})`
+    : 'Potrzeba min. 2 graczy';
 }
 
-// ==================== GAME HUD RENDERING ====================
+// ==================== GAME HUD ====================
 function renderGameHud(state) {
   const active = getActivePlayer(state);
   const canAct = session.canIActNow();
 
   if (active) {
     const meta = COLOR_META[active.color];
-    els.boardFrame.style.setProperty('--active-glow', meta.glow);
     els.dicePanel.style.setProperty('--active-border', meta.primary);
     els.turnColorDot.style.background = meta.primary;
-    els.turnColorDot.style.color = meta.primary;
 
     const isMine = session.mode === 'online' && active.id === session.myId;
-    els.turnLabel.textContent = isMine ? 'TWOJA TURA!' : `Tura (${meta.name})`;
+    els.turnLabel.textContent = isMine ? 'Twoja tura' : `Tura · ${meta.name}`;
     els.turnPlayerName.textContent = active.name;
 
-    // 3 attempts indicator when locked in base
     if (state.turnPhase === 'awaiting_roll' && state.attemptsLeft > 1) {
-      const attemptNum = 4 - state.attemptsLeft;
-      els.turnAttemptsBadge.textContent = `Próba ${attemptNum}/3 na 6`;
+      els.turnAttemptsBadge.textContent = `Próba ${4 - state.attemptsLeft}/3`;
       els.turnAttemptsBadge.classList.remove('hidden');
-    } else if (state.turnPhase === 'awaiting_roll' && state.options.threeAttemptsFromBase && active.pawns.every((p) => p === -1)) {
-      els.turnAttemptsBadge.textContent = 'Ostatnia próba na 6!';
+    } else if (
+      state.turnPhase === 'awaiting_roll' &&
+      state.options.threeAttemptsFromBase &&
+      active.pawns.every((p) => p === -1)
+    ) {
+      els.turnAttemptsBadge.textContent = 'Ostatnia próba';
       els.turnAttemptsBadge.classList.remove('hidden');
     } else {
       els.turnAttemptsBadge.classList.add('hidden');
     }
   }
 
-  // Roll button & prompt & playable pawns highlight
   const canRoll = canAct && state.turnPhase === 'awaiting_roll';
   els.rollDiceBtn.disabled = !canRoll;
   els.rollDiceBtn.classList.toggle('your-turn', canRoll);
 
   if (state.phase === 'finished') {
-    els.dicePrompt.textContent = 'Gra zakończona!';
+    els.dicePrompt.textContent = 'Gra zakończona';
     board.setPlayableMoves(null, []);
   } else if (state.turnPhase === 'awaiting_roll') {
     board.setPlayableMoves(null, []);
     if (canRoll) {
-      els.dicePrompt.textContent = 'Kliknij kostkę lub naciśnij Spację';
-    } else if (active?.isBot) {
-      els.dicePrompt.textContent = `${active.name} myśli nad rzutem...`;
+      els.dicePrompt.textContent = 'Spacja: rzut · 1–4: wybór pionka';
     } else {
-      els.dicePrompt.textContent = `Czekamy na rzut gracza ${active?.name || ''}...`;
+      els.dicePrompt.textContent = `Ruch: ${active?.name || ''}`;
     }
   } else if (state.turnPhase === 'awaiting_move' && active) {
     const validMoves = getValidMoves(state, active.id, state.diceValue);
     if (canAct) {
-      els.dicePrompt.textContent = `Wyrzucono ${state.diceValue}! Kliknij podświetlony pionek.`;
+      const keys = validMoves.map((m) => m.pawnIndex + 1).join(', ');
+      els.dicePrompt.textContent = `Wypadło ${state.diceValue} · kliknij lub wciśnij [${keys}]`;
       board.setPlayableMoves(active.color, validMoves);
     } else {
-      els.dicePrompt.textContent = `${active.name} wyrzucił(a) ${state.diceValue} i wybiera pionek...`;
+      els.dicePrompt.textContent = `${active.name} wyrzucił(a) ${state.diceValue}`;
       board.setPlayableMoves(null, []);
     }
   }
 
-  // Safe mode badge
-  els.gameSafeModePill.textContent = state.options.safeSquares ? '🛡️ 4 pola bezpieczne' : '⚔️ Klasyk (bez bezpiecznych)';
+  els.gameSafeModePill.textContent = state.options.safeSquares ? '4 bezpieczne' : 'Bez bezpiecznych';
   els.gameSafeModePill.classList.toggle('off', !state.options.safeSquares);
 
-  // Players Standings in Turn Order
+  // Players list
   els.gamePlayersList.innerHTML = '';
   const orderedIds = state.turnOrder.length ? state.turnOrder : state.players.map((p) => p.id);
 
@@ -778,12 +896,11 @@ function renderGameHud(state) {
     const card = document.createElement('div');
     card.className = `game-player-card ${isActive ? 'active' : ''}`;
     card.style.setProperty('--p-color', meta.primary);
-    card.style.setProperty('--p-glow', meta.glow);
 
     const pipsHtml = p.pawns
       .map((prog) => {
         if (prog >= TRACK_LENGTH) {
-          return `<span class="gp-pawn-pip home" style="background:${meta.primary};color:${meta.primary}" title="W domku"></span>`;
+          return `<span class="gp-pawn-pip home" style="background:${meta.primary}" title="W domku"></span>`;
         }
         if (prog >= 0) {
           return `<span class="gp-pawn-pip track" style="background:${meta.primary};border-color:${meta.primary}" title="Na planszy"></span>`;
@@ -800,7 +917,7 @@ function renderGameHud(state) {
           ${isMe ? '<span class="tag me">TY</span>' : ''}
           ${p.isBot ? '<span class="tag bot">BOT</span>' : ''}
           ${!p.connected ? '<span class="tag offline">offline</span>' : ''}
-          ${rankIdx >= 0 ? `<span class="tag order">${rankIdx + 1}. 🏆</span>` : ''}
+          ${rankIdx >= 0 ? `<span class="tag order">${rankIdx + 1}.</span>` : ''}
         </div>
       </div>
       <div class="gp-pawns">${pipsHtml}</div>
@@ -808,36 +925,20 @@ function renderGameHud(state) {
     card.querySelector('.gp-name-txt').textContent = p.name;
     els.gamePlayersList.appendChild(card);
   }
-
-  // Activity Log
-  els.gameLogList.innerHTML = '';
-  for (const entry of state.logs.slice(0, 12)) {
-    const li = document.createElement('li');
-    const txt = document.createElement('span');
-    txt.textContent = entry.text;
-    const tm = document.createElement('span');
-    tm.className = 'log-time';
-    tm.textContent = entry.time;
-    li.appendChild(txt);
-    li.appendChild(tm);
-    els.gameLogList.appendChild(li);
-  }
 }
 
-// ==================== VICTORY & FAIRNESS MODALS ====================
+// ==================== VICTORY & RNG MODALS ====================
 function showVictoryOverlay(state) {
   if (!els.victoryOverlay.classList.contains('hidden')) return;
   sound.playVictory();
 
   const winnerId = state.rankings[0];
   const winner = state.players.find((p) => p.id === winnerId);
-  els.victoryTitle.textContent = winner ? `Wygrywa ${winner.name}!` : 'Koniec gry!';
-  els.victorySub.textContent = winner
-    ? `Baza ${COLOR_META[winner.color].name} jako pierwsza zdobyła cały domek.`
-    : 'Dziękujemy za świetną rozgrywkę!';
+  els.victoryTitle.textContent = winner ? `Wygrywa ${winner.name}` : 'Koniec gry';
+  els.victorySub.textContent = winner ? `Kolor ${COLOR_META[winner.color].name}` : '';
 
   els.podiumList.innerHTML = '';
-  const medals = ['🥇', '🥈', '🥉', '4️⃣'];
+  const medals = ['1.', '2.', '3.', '4.'];
   state.rankings.forEach((pid, idx) => {
     const p = state.players.find((pl) => pl.id === pid);
     if (!p) return;
@@ -846,8 +947,8 @@ function showVictoryOverlay(state) {
     row.className = `podium-row ${idx === 0 ? 'first' : ''}`;
     row.innerHTML = `
       <div>
-        <strong style="color:${meta.primary}">${medals[idx] || `${idx + 1}.`} <span class="pod-name"></span></strong>
-        <div class="podium-stats">Rzuty: ${p.stats.rolls} • Szóstki: ${p.stats.sixes} • Zbicia: ${p.stats.captures}</div>
+        <strong>${medals[idx] || `${idx + 1}.`} <span class="pod-name"></span></strong>
+        <div class="podium-stats">Rzuty: ${p.stats.rolls} · Szóstki: ${p.stats.sixes} · Zbicia: ${p.stats.captures}</div>
       </div>
       <span class="draw-color-pill" style="background:${meta.primary}">${meta.name}</span>
     `;
@@ -861,12 +962,6 @@ function showVictoryOverlay(state) {
   els.victoryGuestMsg.classList.toggle('hidden', isHost);
 
   els.victoryOverlay.classList.remove('hidden');
-  gsap.fromTo(
-    els.victoryOverlay.querySelector('.victory-card'),
-    { scale: 0.85, opacity: 0, y: 24 },
-    { scale: 1, opacity: 1, y: 0, duration: 0.4, ease: 'back.out(1.6)' }
-  );
-
   if (stopConfetti) stopConfetti();
   stopConfetti = launchConfetti(els.confettiCanvas);
 }
@@ -881,7 +976,7 @@ function hideVictoryOverlay() {
 
 function renderFairnessModal(state) {
   const total = state.totalRolls || 0;
-  els.rngSummary.textContent = `Liczba rzutów w tej grze: ${total} (oczekiwane: 16,67% na każdą ściankę)`;
+  els.rngSummary.textContent = `Rzuty w tej grze: ${total}`;
   els.rngBars.innerHTML = '';
 
   const maxCount = Math.max(1, ...state.diceHistory);
@@ -893,7 +988,7 @@ function renderFairnessModal(state) {
     const row = document.createElement('div');
     row.className = 'rng-row';
     row.innerHTML = `
-      <div class="rng-die-label">🎲 ${face}</div>
+      <div class="rng-die-label">${face}</div>
       <div class="rng-bar-track"><div class="rng-bar-fill" style="width:${barWidth}%"></div></div>
       <div class="rng-count">${count} (${pct}%)</div>
     `;

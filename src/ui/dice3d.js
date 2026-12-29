@@ -1,5 +1,5 @@
 /**
- * 3D CSS Cube Dice animated with GSAP timelines.
+ * Snappy 3D CSS Cube Dice animated with GSAP (~0.32s fast roll).
  */
 
 import gsap from 'gsap';
@@ -18,25 +18,19 @@ export class Dice3D {
   constructor(cubeEl, sceneEl) {
     this.cubeEl = cubeEl;
     this.sceneEl = sceneEl;
-    this.currentX = -18;
-    this.currentY = 22;
-    this.spinCount = 0;
+    this.currentX = -16;
+    this.currentY = 20;
     this.tl = null;
   }
 
   /**
-   * Animates a 3D tumble ending cleanly on `value` (1..6).
-   * Returns a Promise that resolves when the landing animation completes.
+   * Fast, snappy 3D tumble (~0.32s total) landing cleanly on `value` (1..6).
    */
   rollTo(value) {
     const target = FACE_ROTATIONS[value] || FACE_ROTATIONS[1];
-    this.spinCount += 1;
 
-    // Guarantee at least 2 full rotations each roll so consecutive identical values still tumble dramatically
-    const extraX = 360 * 2;
-    const extraY = 360 * 2;
-    const nextX = Math.ceil(this.currentX / 360) * 360 + extraX + target.x;
-    const nextY = Math.ceil(this.currentY / 360) * 360 + extraY + target.y;
+    const nextX = Math.ceil(this.currentX / 360) * 360 + 360 + target.x;
+    const nextY = Math.ceil(this.currentY / 360) * 360 + 360 + target.y;
 
     this.currentX = nextX;
     this.currentY = nextY;
@@ -57,7 +51,7 @@ export class Dice3D {
             gsap.fromTo(
               this.sceneEl,
               { scale: 1 },
-              { scale: 1.14, duration: 0.16, yoyo: true, repeat: 1, ease: 'power2.out' }
+              { scale: 1.12, duration: 0.1, yoyo: true, repeat: 1, ease: 'power2.out' }
             );
           }
           resolve();
@@ -66,33 +60,22 @@ export class Dice3D {
 
       this.tl = tl;
 
-      // Lift & scale up during tumble, then land with elastic bounce
       tl.to(
         this.sceneEl,
-        {
-          y: -18,
-          scale: 1.16,
-          duration: 0.28,
-          ease: 'power2.out',
-        },
+        { y: -12, scale: 1.12, duration: 0.14, ease: 'power2.out' },
         0
       )
         .to(
           this.sceneEl,
-          {
-            y: 0,
-            scale: 1,
-            duration: 0.34,
-            ease: 'bounce.out',
-          },
-          0.28
+          { y: 0, scale: 1, duration: 0.18, ease: 'power2.in' },
+          0.14
         )
         .to(
           this.cubeEl,
           {
             rotationX: nextX,
             rotationY: nextY,
-            duration: 0.62,
+            duration: 0.32,
             ease: 'power3.out',
           },
           0
@@ -101,7 +84,7 @@ export class Dice3D {
   }
 
   setStatic(value) {
-    const target = FACE_ROTATIONS[value] || { x: -18, y: 22 };
+    const target = FACE_ROTATIONS[value] || { x: -16, y: 20 };
     this.currentX = target.x;
     this.currentY = target.y;
     this.cubeEl.classList.toggle('rolled-six', value === 6);

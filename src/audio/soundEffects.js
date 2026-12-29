@@ -69,16 +69,15 @@ class SoundManager {
   }
 
   playDiceRoll() {
-    // Series of crisp wooden dice ticks
-    const times = [0, 0.06, 0.13, 0.21, 0.30, 0.42];
-    const freqs = [240, 310, 270, 350, 290, 210];
+    const times = [0, 0.055, 0.12, 0.21];
+    const freqs = [260, 320, 290, 220];
     times.forEach((t, i) => {
       this._tone({
         freq: freqs[i],
-        endFreq: freqs[i] * 0.65,
+        endFreq: freqs[i] * 0.7,
         type: 'triangle',
-        duration: 0.045,
-        gain: 0.09,
+        duration: 0.04,
+        gain: 0.085,
         delay: t,
       });
     });
@@ -102,8 +101,10 @@ class SoundManager {
   }
 
   playCapture() {
-    this._tone({ freq: 380, endFreq: 110, type: 'sawtooth', duration: 0.22, gain: 0.11, delay: 0 });
-    this._tone({ freq: 220, endFreq: 75, type: 'triangle', duration: 0.28, gain: 0.14, delay: 0.05 });
+    this._tone({ freq: 380, endFreq: 120, type: 'sawtooth', duration: 0.16, gain: 0.1, delay: 0 });
+    // Quick celebratory stadium horn / whistle pop
+    this._tone({ freq: 587.33, type: 'triangle', duration: 0.11, gain: 0.09, delay: 0.12 });
+    this._tone({ freq: 880, type: 'triangle', duration: 0.18, gain: 0.1, delay: 0.22 });
   }
 
   playSafeLanding() {
