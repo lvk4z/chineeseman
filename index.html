@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>Chińczyk</title>
+    <title>Chińczyk &amp; UNO</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -21,11 +21,11 @@
       <!-- TOP BAR -->
       <header class="topbar">
         <div class="topbar-left">
-          <div class="brand" id="brandBtn">
+          <div class="brand" id="brandBtn" title="Panel główny">
             <span class="brand-mark" aria-hidden="true">
               <i class="c-red"></i><i class="c-blue"></i><i class="c-yellow"></i><i class="c-green"></i>
             </span>
-            <span class="brand-title">Chińczyk</span>
+            <span class="brand-title" id="brandTitle">Stolik Gier</span>
           </div>
 
           <div class="status-pill hidden" id="statusPill">
@@ -38,74 +38,149 @@
           <button class="tb-btn hidden" id="topCopyLinkBtn" title="Kopiuj link do pokoju">
             <span id="topRoomCodeLabel">Link</span>
           </button>
-          <button class="tb-btn" id="fairnessBtn" title="Statystyki rzutów">RNG</button>
-          <button class="tb-btn" id="rulesBtn" title="Zasady">Zasady</button>
-          <button class="tb-btn icon-only" id="soundBtn" title="Dźwięk">
+          <button class="tb-btn" id="fairnessBtn" title="Statystyki">
+            <span class="tb-icon">📊</span><span class="tb-label">Statystyki</span>
+          </button>
+          <button class="tb-btn" id="rulesBtn" title="Zasady">
+            <span class="tb-icon">📖</span><span class="tb-label">Zasady</span>
+          </button>
+          <button class="tb-btn music-btn" id="musicBtn" title="Muzyka w tle" aria-pressed="false">
+            <span id="musicIcon">🎵</span><span class="tb-label" id="musicLabel">Muzyka</span>
+          </button>
+          <button class="tb-btn icon-only" id="soundBtn" title="Efekty dźwiękowe">
             <span id="soundIcon">🔊</span>
           </button>
           <button class="tb-btn danger hidden" id="leaveBtn" title="Wyjdź">Wyjdź</button>
         </div>
       </header>
 
-      <!-- SCREEN 1: HOME -->
+      <!-- SCREEN 1: HOME HUB (CHIŃCZYK + UNO) -->
       <main class="screen screen-home" id="homeScreen">
-        <div class="home-card">
-          <div class="home-head">
-            <h1>Chińczyk</h1>
-            <p>Gra planszowa online ze znajomymi albo lokalnie.</p>
-          </div>
-
-          <div class="invite-banner hidden" id="inviteBanner">
-            <span class="invite-label">Dołączasz do pokoju</span>
-            <strong class="invite-code" id="inviteRoomCode">------</strong>
-          </div>
-
-          <div class="field-group">
-            <label for="playerNameInput">Nazwa gracza</label>
-            <div class="input-row">
-              <input
-                type="text"
-                id="playerNameInput"
-                maxlength="18"
-                placeholder="Twój nick..."
-                autocomplete="nickname"
-              />
-              <button type="button" class="btn btn-soft" id="randomNickBtn" title="Losuj nazwę">Losuj</button>
-            </div>
-          </div>
-
-          <div class="stack hidden" id="inviteActions">
-            <button type="button" class="btn btn-dark btn-full" id="joinInvitedBtn">Dołącz do gry</button>
-            <button type="button" class="btn btn-soft btn-full" id="cancelInviteBtn">Anuluj</button>
-          </div>
-
-          <div class="stack" id="defaultActions">
-            <button type="button" class="btn btn-dark btn-full" id="createRoomBtn">
-              Nowy pokój online
-            </button>
-
-            <div class="input-row">
-              <input
-                type="text"
-                id="joinCodeInput"
-                maxlength="8"
-                placeholder="Kod pokoju"
-                autocomplete="off"
-                spellcheck="false"
-              />
-              <button type="button" class="btn btn-soft" id="joinCodeBtn">Dołącz</button>
+        <div class="hub-shell">
+          <!-- Shared Nickname & Invite Header -->
+          <section class="card hub-profile-card">
+            <div class="hub-profile-top">
+              <div>
+                <h1>Wybierz grę</h1>
+                <p>Graj online ze znajomymi albo lokalnie z botami.</p>
+              </div>
+              <div class="hub-nick-box">
+                <label for="playerNameInput">Nazwa gracza</label>
+                <div class="input-row">
+                  <input
+                    type="text"
+                    id="playerNameInput"
+                    maxlength="18"
+                    placeholder="Twój nick..."
+                    autocomplete="nickname"
+                  />
+                  <button type="button" class="btn btn-soft btn-sm" id="randomNickBtn" title="Losuj nazwę">Losuj</button>
+                </div>
+              </div>
             </div>
 
-            <div class="sep"><span>albo</span></div>
+            <!-- Invite Banner (when opened via ?room=...) -->
+            <div class="invite-panel hidden" id="invitePanel">
+              <div class="invite-banner" id="inviteBanner">
+                <span class="invite-label" id="inviteLabel">Dołączasz do pokoju</span>
+                <strong class="invite-code" id="inviteRoomCode">------</strong>
+              </div>
+              <div class="btn-row" id="inviteActions">
+                <button type="button" class="btn btn-dark btn-full" id="joinInvitedBtn">Dołącz do gry</button>
+                <button type="button" class="btn btn-soft" id="cancelInviteBtn">Anuluj</button>
+              </div>
+            </div>
+          </section>
 
-            <button type="button" class="btn btn-outline btn-full" id="localGameBtn">
-              Gra lokalna / z botami
-            </button>
+          <!-- Two Matching Game Cards -->
+          <div class="hub-games-grid" id="defaultActions">
+            <!-- GAME 1: CHIŃCZYK -->
+            <section class="card game-hub-card">
+              <div class="game-hub-head">
+                <div class="game-hub-icon ludo-icon" aria-hidden="true">
+                  <i class="c-red"></i><i class="c-blue"></i><i class="c-yellow"></i><i class="c-green"></i>
+                </div>
+                <div class="game-hub-titles">
+                  <div class="game-hub-title-row">
+                    <h2>Chińczyk</h2>
+                    <span class="hub-badge">2–4 graczy</span>
+                  </div>
+                  <p>Klasyczna plansza oraz Wyspa Przygód z figurkami 3D i efektami.</p>
+                </div>
+              </div>
+
+              <div class="stack">
+                <button type="button" class="btn btn-dark btn-full" id="createRoomBtn">
+                  Nowy pokój online
+                </button>
+
+                <div class="input-row">
+                  <input
+                    type="text"
+                    id="joinCodeInput"
+                    maxlength="8"
+                    placeholder="Kod pokoju"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                  <button type="button" class="btn btn-soft" id="joinCodeBtn">Dołącz</button>
+                </div>
+
+                <div class="sep"><span>albo</span></div>
+
+                <button type="button" class="btn btn-outline btn-full" id="localGameBtn">
+                  Gra lokalna / z botami
+                </button>
+              </div>
+            </section>
+
+            <!-- GAME 2: UNO -->
+            <section class="card game-hub-card uno-hub-card">
+              <div class="game-hub-head">
+                <div class="game-hub-icon uno-icon" aria-hidden="true">
+                  <span class="ui-card uc-r">7</span>
+                  <span class="ui-card uc-b">+2</span>
+                  <span class="ui-card uc-y">⇄</span>
+                  <span class="ui-card uc-g">4</span>
+                </div>
+                <div class="game-hub-titles">
+                  <div class="game-hub-title-row">
+                    <h2>UNO</h2>
+                    <span class="hub-badge new">NOWA GRA</span>
+                  </div>
+                  <p>Szybka karcianka: kumulacja +2/+4, zmiana kierunku i krzyk UNO!</p>
+                </div>
+              </div>
+
+              <div class="stack">
+                <button type="button" class="btn btn-dark btn-full" id="unoCreateRoomBtn">
+                  Nowy pokój online
+                </button>
+
+                <div class="input-row">
+                  <input
+                    type="text"
+                    id="unoJoinCodeInput"
+                    maxlength="8"
+                    placeholder="Kod pokoju UNO"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                  <button type="button" class="btn btn-soft" id="unoJoinCodeBtn">Dołącz</button>
+                </div>
+
+                <div class="sep"><span>albo</span></div>
+
+                <button type="button" class="btn btn-outline btn-full" id="unoLocalGameBtn">
+                  Gra lokalna / z botami
+                </button>
+              </div>
+            </section>
           </div>
         </div>
       </main>
 
-      <!-- SCREEN 2: LOBBY -->
+      <!-- SCREEN 2: CHIŃCZYK LOBBY -->
       <main class="screen screen-lobby hidden" id="lobbyScreen">
         <div class="lobby-grid">
           <section class="card">
@@ -147,11 +222,45 @@
               <span class="muted small" id="hostSettingsTag">Host</span>
             </div>
 
+            <!-- MAP PICKER -->
+            <div class="setting-block">
+              <div class="setting-block-label">Wybierz mapę</div>
+              <div class="map-picker" id="mapPicker">
+                <button type="button" class="map-card active" data-map="classic">
+                  <div class="map-card-head">
+                    <span class="map-emoji">🪵</span>
+                    <strong>Klasyczna</strong>
+                    <span class="map-size-tag">40 pól</span>
+                  </div>
+                  <div class="map-card-desc">Tradycyjna drewniana plansza 11×11 z 4 polami bezpiecznymi.</div>
+                </button>
+                <button type="button" class="map-card" data-map="adventure">
+                  <div class="map-card-head">
+                    <span class="map-emoji">🏝️</span>
+                    <strong>Wyspa Przygód</strong>
+                    <span class="map-size-tag new">48 pól</span>
+                  </div>
+                  <div class="map-card-desc">Kręta mapa 13×13: ⚡ Turbo +3, 🌀 Portal +5, ⭐ +1 rzut!</div>
+                </button>
+              </div>
+            </div>
+
+            <!-- FIGURINE STYLE PICKER -->
+            <div class="setting-block">
+              <div class="setting-block-label">Rodzaj figurek</div>
+              <div class="style-pills" id="lobbyStylePills">
+                <button type="button" class="style-pill active" data-style="mascots">🦁 Maskotki</button>
+                <button type="button" class="style-pill" data-style="heroes">⚔️ Bohaterowie</button>
+                <button type="button" class="style-pill" data-style="mecha">🤖 Mechy</button>
+                <button type="button" class="style-pill" data-style="classic">♟️ Klasyk</button>
+              </div>
+            </div>
+
             <div class="options-list">
               <label class="option-row">
                 <div>
-                  <div class="opt-title">4 pola bezpieczne</div>
-                  <div class="opt-desc">Na 4 polach z tarczą nie da się zbić pionka.</div>
+                  <div class="opt-title">Pola bezpieczne (wielokrotne)</div>
+                  <div class="opt-desc">Chronią przed zbiciem i pozwalają stawiać wiele swoich pionków razem.</div>
                 </div>
                 <input type="checkbox" id="optSafeSquares" checked />
                 <span class="switch"></span>
@@ -174,15 +283,6 @@
                 <input type="checkbox" id="optThreeAttempts" checked />
                 <span class="switch"></span>
               </label>
-
-              <label class="option-row">
-                <div>
-                  <div class="opt-title">Zabawne figurki z cieszynkami</div>
-                  <div class="opt-desc">Postacie z numerami 1–4 i cieszynką piłkarską po zbiciu.</div>
-                </div>
-                <input type="checkbox" id="optCharacters" checked />
-                <span class="switch"></span>
-              </label>
             </div>
 
             <div class="stack">
@@ -200,31 +300,39 @@
         </div>
       </main>
 
-      <!-- SCREEN 3: GAME -->
+      <!-- SCREEN 3: CHIŃCZYK GAME -->
       <main class="screen screen-game hidden" id="gameScreen">
         <div class="game-layout">
-          <!-- Board Area -->
           <div class="board-column">
-            <!-- Tabletop Toolbar -->
             <div class="board-toolbar">
-              <div class="seg-group" role="group" aria-label="Widok planszy">
-                <button type="button" class="seg-btn active" id="view2dBtn">2D</button>
-                <button type="button" class="seg-btn" id="view3dBtn">3D</button>
+              <div class="toolbar-cluster">
+                <div class="seg-group" role="group" aria-label="Widok planszy">
+                  <button type="button" class="seg-btn active" id="view2dBtn">2D</button>
+                  <button type="button" class="seg-btn" id="view3dBtn">3D</button>
+                </div>
+
+                <button type="button" class="tool-chip" id="rotateBoardBtn" title="Obróć planszę o 90°">
+                  ↻ Plansza
+                </button>
+
+                <button type="button" class="tool-chip" id="spinFigurinesBtn" title="Obróć figurki o 360°">
+                  🌀 Figurki
+                </button>
               </div>
 
-              <button type="button" class="tool-chip" id="rotateBoardBtn" title="Obróć planszę o 90°">
-                ↻ Obróć
-              </button>
+              <div class="toolbar-cluster">
+                <select class="tool-select" id="pieceStyleSelect" aria-label="Typ figurek" title="Wybierz typ figurek">
+                  <option value="mascots">🦁 Maskotki</option>
+                  <option value="heroes">⚔️ Bohaterowie</option>
+                  <option value="mecha">🤖 Mechy</option>
+                  <option value="classic">♟️ Klasyk</option>
+                </select>
 
-              <div class="seg-group" role="group" aria-label="Styl pionków">
-                <button type="button" class="seg-btn active" id="styleCharsBtn">Figurki</button>
-                <button type="button" class="seg-btn" id="styleClassicBtn">Klasyk</button>
+                <button type="button" class="tool-chip auto-chip" id="autoModeBtn" aria-pressed="false" title="Automatycznie wykonuj jedyny dostępny ruch">
+                  <span class="auto-dot"></span>
+                  Auto
+                </button>
               </div>
-
-              <button type="button" class="tool-chip auto-chip" id="autoModeBtn" aria-pressed="false" title="Automatycznie wykonuj jedyny dostępny ruch">
-                <span class="auto-dot"></span>
-                Auto-ruch
-              </button>
             </div>
 
             <div class="board-frame" id="boardFrame">
@@ -233,7 +341,6 @@
             </div>
           </div>
 
-          <!-- Compact Controls Sidebar -->
           <aside class="side-column">
             <div class="card dice-card" id="dicePanel">
               <div class="turn-top">
@@ -270,8 +377,11 @@
 
             <div class="card players-card">
               <div class="card-head compact">
-                <h3>Gracze</h3>
-                <span class="safe-tag" id="gameSafeModePill">4 bezpieczne</span>
+                <h3>Gracze i statystyki</h3>
+                <div class="head-tags">
+                  <span class="map-pill" id="gameMapPill">Klasyczna</span>
+                  <span class="safe-tag" id="gameSafeModePill">Bezpieczne</span>
+                </div>
               </div>
               <div class="game-players-list" id="gamePlayersList"></div>
             </div>
@@ -290,7 +400,176 @@
         </div>
       </main>
 
-      <!-- OVERLAY: START DRAW -->
+      <!-- SCREEN 4: UNO LOBBY -->
+      <main class="screen screen-lobby hidden" id="unoLobbyScreen">
+        <div class="lobby-grid">
+          <section class="card">
+            <div class="share-box hidden" id="unoLobbyShareCard">
+              <div class="share-top">
+                <div>
+                  <span class="muted small">Kod pokoju UNO</span>
+                  <div class="room-code-big" id="unoLobbyRoomCode">------</div>
+                </div>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-dark btn-sm" id="unoCopyLinkBtn">Kopiuj link</button>
+                  <button type="button" class="btn btn-soft btn-sm hidden" id="unoNativeShareBtn">Udostępnij</button>
+                </div>
+              </div>
+              <input type="text" class="share-url-input" id="unoShareUrlInput" readonly />
+            </div>
+
+            <div class="card-head">
+              <h2>Gracze UNO <span class="count-pill" id="unoPlayerCountBadge">1/4</span></h2>
+              <div class="btn-row" id="unoHostAddActions">
+                <button type="button" class="btn btn-soft btn-sm" id="unoAddBotBtn">+ Bot</button>
+              </div>
+            </div>
+
+            <div class="players-lobby-list" id="unoLobbyPlayersList"></div>
+
+            <div class="spectators-bar hidden" id="unoLobbySpectatorsBar">
+              <span>Widzowie:</span>
+              <span id="unoLobbySpectatorsNames"></span>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <h2>Ustawienia UNO</h2>
+              <span class="muted small" id="unoHostSettingsTag">Host</span>
+            </div>
+
+            <div class="options-list">
+              <label class="option-row">
+                <div>
+                  <div class="opt-title">Kumulacja +2 i +4</div>
+                  <div class="opt-desc">Możesz dokładać +2 na +2 oraz +4 na +2/+4, powiększając karę!</div>
+                </div>
+                <input type="checkbox" id="optUnoStack" checked />
+                <span class="switch"></span>
+              </label>
+
+              <label class="option-row">
+                <div>
+                  <div class="opt-title">Dobieraj aż trafisz kartę</div>
+                  <div class="opt-desc">Gdy wyłączone: dobierasz 1 kartę i możesz ją od razu zagrać.</div>
+                </div>
+                <input type="checkbox" id="optUnoDrawToMatch" />
+                <span class="switch"></span>
+              </label>
+
+              <label class="option-row">
+                <div>
+                  <div class="opt-title">Zasada krzyku „UNO!” (+2 kara)</div>
+                  <div class="opt-desc">Kliknij „UNO!” przy 1–2 kartach, albo rywale mogą Cię złapać!</div>
+                </div>
+                <input type="checkbox" id="optUnoPenalty" checked />
+                <span class="switch"></span>
+              </label>
+            </div>
+
+            <div class="stack">
+              <button type="button" class="btn btn-dark btn-full" id="unoStartGameBtn">
+                Rozpocznij grę UNO
+              </button>
+              <div class="wait-box hidden" id="unoGuestWaitMsg">
+                Czekamy aż host rozpocznie grę UNO...
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <!-- SCREEN 5: UNO GAME -->
+      <main class="screen screen-uno-game hidden" id="unoGameScreen">
+        <div class="uno-layout">
+          <!-- Opponents Row -->
+          <div class="uno-opponents-row" id="unoOpponentsRow"></div>
+
+          <!-- Center Tabletop Arena -->
+          <section class="uno-table-arena" id="unoTableArena">
+            <div class="uno-table-meta">
+              <span class="uno-dir-badge" id="unoDirBadge">↻ Zgodnie z zegarem</span>
+              <span class="uno-active-color-pill">
+                <i class="uno-ac-dot" id="unoActiveColorDot"></i>
+                <span id="unoActiveColorName">Czerwony</span>
+              </span>
+            </div>
+
+            <div class="uno-center-stage">
+              <div class="uno-dir-ring" id="unoDirRing" aria-hidden="true"></div>
+
+              <!-- Draw Pile -->
+              <button type="button" class="uno-deck-pile" id="unoDrawPileBtn" title="Dobierz kartę z talii">
+                <span class="uno-deck-back-shadow"></span>
+                <span class="uno-card uno-card-back">
+                  <span class="uno-card-inner">
+                    <span class="uno-back-oval">UNO</span>
+                  </span>
+                </span>
+                <span class="uno-deck-count" id="unoDeckCountBadge">80</span>
+                <span class="uno-pending-badge hidden" id="unoPendingDrawBadge">+2</span>
+                <span class="uno-deck-label">Dobierz</span>
+              </button>
+
+              <!-- Discard Pile -->
+              <div class="uno-discard-wrap">
+                <div class="uno-discard-stack" id="unoDiscardStack"></div>
+              </div>
+            </div>
+
+            <div class="uno-fx-layer" id="unoFxLayer"></div>
+            <div class="floating-reactions-layer" id="unoReactionsLayer"></div>
+          </section>
+
+          <!-- Action Controls & Reactions Strip -->
+          <div class="uno-action-strip">
+            <div class="uno-turn-banner" id="unoTurnBanner">Twoja tura</div>
+
+            <div class="uno-action-btns">
+              <button type="button" class="btn uno-shout-btn" id="unoCallBtn" disabled>🔥 UNO!</button>
+              <button type="button" class="btn btn-soft btn-sm hidden" id="unoPassBtn">⏭️ Pas</button>
+              <button type="button" class="tool-chip active" id="unoSortBtn" title="Sortuj karty kolorami">↕️ Sortuj</button>
+            </div>
+
+            <div class="uno-reactions-mini" id="unoReactionsRow">
+              <button type="button" class="react-btn mini" data-emoji="🔥">🔥</button>
+              <button type="button" class="react-btn mini" data-emoji="😱">😱</button>
+              <button type="button" class="react-btn mini" data-emoji="😂">😂</button>
+              <button type="button" class="react-btn mini" data-emoji="👏">👏</button>
+              <button type="button" class="react-btn mini" data-emoji="💀">💀</button>
+            </div>
+          </div>
+
+          <!-- Player's Hand Dock -->
+          <section class="card uno-hand-card">
+            <div class="uno-hand-head">
+              <div>
+                <strong>Twoje karty</strong>
+                <span class="count-pill" id="unoMyHandCount">7 kart</span>
+              </div>
+              <span class="muted small" id="unoMyHandStats">Zagrane: 0 · Dobrane: 0</span>
+            </div>
+            <div class="uno-hand-row" id="unoMyHandRow"></div>
+          </section>
+        </div>
+      </main>
+
+      <!-- OVERLAY: UNO WILD COLOR PICKER -->
+      <div class="modal-backdrop hidden" id="unoWildModal">
+        <div class="modal-card wild-picker-card">
+          <h3>Wybierz nowy kolor</h3>
+          <div class="wild-color-grid">
+            <button type="button" class="wild-color-btn wc-red" data-color="red">Czerwony</button>
+            <button type="button" class="wild-color-btn wc-blue" data-color="blue">Niebieski</button>
+            <button type="button" class="wild-color-btn wc-green" data-color="green">Zielony</button>
+            <button type="button" class="wild-color-btn wc-yellow" data-color="yellow">Żółty</button>
+          </div>
+          <button type="button" class="btn btn-soft btn-full" id="unoWildCancelBtn">Anuluj</button>
+        </div>
+      </div>
+
+      <!-- OVERLAY: START DRAW (CHIŃCZYK) -->
       <div class="modal-backdrop hidden" id="drawOverlay">
         <div class="modal-card draw-card">
           <h2>Losowanie baz i kolejności</h2>
@@ -299,7 +578,7 @@
         </div>
       </div>
 
-      <!-- OVERLAY: VICTORY -->
+      <!-- OVERLAY: VICTORY (SHARED CHIŃCZYK & UNO) -->
       <div class="modal-backdrop hidden" id="victoryOverlay">
         <canvas class="confetti-canvas" id="confettiCanvas"></canvas>
         <div class="modal-card victory-card">
@@ -315,35 +594,54 @@
         </div>
       </div>
 
-      <!-- MODAL: RNG -->
+      <!-- MODAL: PLAYER STATS & RNG (CONTEXT-AWARE) -->
       <div class="modal-backdrop hidden" id="fairnessModal">
-        <div class="modal-card">
+        <div class="modal-card modal-wide">
           <div class="modal-head">
-            <h3>Statystyki kostki (CSPRNG)</h3>
+            <h3 id="statsModalTitle">📊 Statystyki graczy i kostki</h3>
             <button type="button" class="modal-close" data-close-modal="fairnessModal">✕</button>
           </div>
-          <p class="modal-p">
-            Każdy rzut używa <code>crypto.getRandomValues()</code> z rejection sampling — równe 16,67% na każdą ściankę.
-          </p>
-          <div class="rng-summary" id="rngSummary">Rzuty: 0</div>
-          <div class="rng-bars" id="rngBars"></div>
+
+          <div class="stats-section-title">Statystyki per gracz</div>
+          <div class="player-stats-table-wrap" id="playerStatsModalBody"></div>
+
+          <div id="rngSectionWrap">
+            <div class="stats-divider"></div>
+            <div class="stats-section-title">Rozkład rzutów (CSPRNG)</div>
+            <p class="modal-p">
+              Każdy rzut używa <code>crypto.getRandomValues()</code> z rejection sampling — równe 16,67% na każdą ściankę.
+            </p>
+            <div class="rng-summary" id="rngSummary">Rzuty: 0</div>
+            <div class="rng-bars" id="rngBars"></div>
+          </div>
         </div>
       </div>
 
-      <!-- MODAL: RULES -->
+      <!-- MODAL: RULES (CONTEXT-AWARE) -->
       <div class="modal-backdrop hidden" id="rulesModal">
         <div class="modal-card">
           <div class="modal-head">
-            <h3>Zasady gry</h3>
+            <h3 id="rulesModalTitle">Zasady gry</h3>
             <button type="button" class="modal-close" data-close-modal="rulesModal">✕</button>
           </div>
-          <ul class="rules-list">
+
+          <ul class="rules-list" id="ludoRulesList">
             <li><strong>Wyjście z bazy:</strong> wyrzuć 6. Gdy wszystkie pionki są w bazie, masz 3 próby.</li>
             <li><strong>Szóstka:</strong> daje dodatkowy rzut po wykonaniu ruchu.</li>
-            <li><strong>Zbijanie:</strong> wejście na przeciwnika odsyła go do bazy (i odpala cieszynkę!).</li>
-            <li><strong>4 pola bezpieczne:</strong> pola z zieloną tarczą chronią przed zbiciem.</li>
+            <li><strong>Zbijanie:</strong> wejście na przeciwnika odsyła go do bazy z efektami KO i cieszynką!</li>
+            <li><strong>Pola bezpieczne (🛡️):</strong> chronią przed zbiciem — możesz na nich ustawiać <strong>wiele swoich pionków jednocześnie</strong>.</li>
+            <li><strong>Mapa Wyspa Przygód:</strong> 48 pól z polami specjalnymi: <strong>⚡ Turbo (+3 pola)</strong>, <strong>🌀 Portal (+5 pól)</strong> i <strong>⭐ Złote Pole (+1 rzut)</strong>!</li>
+            <li><strong>Figurki i rotacja:</strong> zmieniaj styl figurek (Maskotki, Bohaterowie, Mechy, Klasyk), obracaj planszę i uruchamiaj muzykę w tle.</li>
             <li><strong>Sterowanie klawiaturą:</strong> <code>Spacja</code> rzuca kostką, klawisze <code>1 2 3 4</code> wybierają pionek.</li>
-            <li><strong>Auto-ruch:</strong> automatycznie wykonuje ruch, gdy masz tylko jedną możliwą opcję.</li>
+          </ul>
+
+          <ul class="rules-list hidden" id="unoRulesList">
+            <li><strong>Cel gry:</strong> jako pierwszy pozbądź się wszystkich 7 kart z ręki!</li>
+            <li><strong>Zagrywanie kart:</strong> dopasuj kartę <strong>kolorem</strong> albo <strong>symbolem/cyfrą</strong> do karty na stosie. Czarne karty (<strong>Kolor</strong>, <strong>+4</strong>) możesz zagrać zawsze.</li>
+            <li><strong>Karty specjalne:</strong> <strong>⊘ Stop</strong> pomija kolejnego gracza, <strong>⇄ Zmiana</strong> odwraca kierunek (w 2 osoby daje dodatkowy ruch!), <strong>+2 / +4</strong> zmusza do dobrania kart.</li>
+            <li><strong>Kumulacja +2/+4:</strong> gdy opcja jest włączona, możesz dołożyć +2 na +2 albo +4 na +2/+4 i przerzucić powiększoną karę dalej!</li>
+            <li><strong>Krzyk „UNO!”:</strong> gdy masz 2 karty (przed zagraniem) lub 1 kartę, wciśnij <strong>🔥 UNO!</strong>. Jeśli zapomnisz, rywale mogą kliknąć <strong>😈 ZŁAP +2!</strong></li>
+            <li><strong>Dobieranie:</strong> jeśli nie masz ruchu, kliknij talię. Jeśli dobrana karta pasuje, możesz ją od razu zagrać lub kliknąć <strong>Pas</strong>.</li>
           </ul>
         </div>
       </div>

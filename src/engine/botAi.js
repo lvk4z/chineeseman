@@ -1,13 +1,10 @@
 /**
  * Fair, strategic Bot AI for Chińczyk.
- * Uses the exact same host CSPRNG dice rolls; chooses the best legal move.
+ * Uses the exact same host CSPRNG dice rolls; chooses the best legal move
+ * across both Classic and Adventure Island maps.
  */
 
-import {
-  TRACK_LENGTH,
-  SAFE_TRACK_INDICES,
-  getTrackIndex,
-} from './boardConfig.js';
+import { getMapConfig, getTrackIndex } from './boardConfig.js';
 import { getValidMoves } from './gameEngine.js';
 
 /**
@@ -15,16 +12,17 @@ import { getValidMoves } from './gameEngine.js';
  */
 function countThreatsBehind(state, playerId, trackIndex) {
   if (trackIndex === null) return 0;
-  if (state.options.safeSquares && SAFE_TRACK_INDICES.includes(trackIndex)) {
+  const map = getMapConfig(state.options?.mapId || 'classic');
+  if (state.options.safeSquares && map.safeIndices.includes(trackIndex)) {
     return 0;
   }
   let threats = 0;
   for (const other of state.players) {
     if (other.id === playerId) continue;
     for (const p of other.pawns) {
-      if (p < 0 || p >= TRACK_LENGTH) continue;
-      const otherTrack = getTrackIndex(other.color, p);
-      const dist = (trackIndex - otherTrack + TRACK_LENGTH) % TRACK_LENGTH;
+      if (p < 0 || p >= map.trackLength) continue;
+      const otherTrack = getTrackIndex(other.color, p, map.id);
+      const dist = (trackIndex - otherTrack + map.trackLength) % map.trackLength;
       if (dist >= 1 && dist <= 6) {
         threats += 1;
       }
@@ -41,6 +39,7 @@ export function chooseBotMove(state, playerId, diceValue) {
   if (!moves.length) return null;
   if (moves.length === 1) return moves[0].pawnIndex;
 
+  const map = getMapConfig(state.options?.mapId || 'classic');
   const player = state.players.find((p) => p.id === playerId);
   let bestMove = moves[0];
   let bestScore = -Infinity;
@@ -50,7 +49,7 @@ export function chooseBotMove(state, playerId, diceValue) {
 
     // 1. Capturing opponent is super valuable
     if (move.captures.length > 0) {
-      score += 120 * move.captures.length;
+      score += 125 * move.captures.length;
     }
 
     // 2. Entering home column (permanently safe!)
@@ -63,22 +62,31 @@ export function chooseBotMove(state, playerId, diceValue) {
       score += 75;
     }
 
-    // 4. Landing on a safe square
-    if (move.isSafeLanding) {
-      score += 55;
+    // 4. Special Adventure tiles (Portal +5, Turbo +3, Bonus Roll)
+    if (move.specialEffect === 'portal') {
+      score += 70;
+    } else if (move.specialEffect === 'boost') {
+      score += 48;
+    }
+    if (move.isBonusTile) {
+      score += 60;
     }
 
-    // 5. Threat delta: reward escaping danger, penalize walking into danger
-    const oldTrack = getTrackIndex(player.color, move.fromProgress);
+    // 5. Landing on a safe square
+    if (move.isSafeLanding) {
+      score += 52;
+    }
+
+    // 6. Threat delta: reward escaping danger, penalize walking into danger
+    const oldTrack = getTrackIndex(player.color, move.fromProgress, map.id);
     const oldThreats = countThreatsBehind(state, playerId, oldTrack);
     const newThreats = countThreatsBehind(state, playerId, move.trackIndex);
     score += (oldThreats - newThreats) * 30;
 
-    // 6. Moving deeper inside home to clear earlier slots
-    if (move.fromProgress >= TRACK_LENGTH) {
+    // 7. Moving deeper inside home to clear earlier slots
+    if (move.fromProgress >= map.trackLength) {
       score += 20 + move.toProgress;
     } else {
-      // Slightly prefer advancing pawns further along the track
       score += move.toProgress * 0.8;
     }
 

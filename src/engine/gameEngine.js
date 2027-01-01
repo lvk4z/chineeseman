@@ -1,24 +1,45 @@
 /**
- * Classic Polish Chińczyk game engine.
+ * Polish Chińczyk game engine.
  * Pure, deterministic state transitions driven by host-validated actions and CSPRNG dice.
+ * Supports:
+ *  - Classic 11x11 and Adventure Island 13x13 maps (turbo boosts, portals, golden bonus tiles)
+ *  - Stacking multiple own pawns on safe squares
+ *  - Rich per-player roll statistics (total rolls, sum, average, sixes, captures, captured)
  */
 
 import {
   COLORS,
   COLOR_META,
-  TRACK_LENGTH,
-  HOME_LENGTH,
   PAWNS_PER_PLAYER,
-  SAFE_TRACK_INDICES,
+  getMapConfig,
   getTrackIndex,
 } from './boardConfig.js';
 import { rollFairDie, secureShuffle } from './rng.js';
 
 export const DEFAULT_OPTIONS = {
-  safeSquares: true, // 4 symmetric safe fields (8, 18, 28, 38)
+  safeSquares: true, // Symmetric safe fields where pawns cannot be captured & own pawns may stack
   randomizeStart: true, // Randomize base colors & starting player on match start
   threeAttemptsFromBase: true, // Classic rule: 3 rolls to get a 6 when locked in base
+  mapId: 'classic', // 'classic' | 'adventure'
 };
+
+export function createEmptyStats() {
+  return {
+    rolls: 0,
+    rollSum: 0,
+    sixes: 0,
+    captures: 0,
+    captured: 0,
+    diceCounts: [0, 0, 0, 0, 0, 0],
+  };
+}
+
+export function getPlayerAverageRoll(player) {
+  const rolls = player?.stats?.rolls || 0;
+  if (rolls === 0) return 0;
+  const sum = player?.stats?.rollSum || 0;
+  return sum / rolls;
+}
 
 /**
  * Creates initial lobby/game state.
@@ -28,20 +49,20 @@ export function createInitialState(options = {}) {
     phase: 'lobby', // 'lobby' | 'drawing' | 'playing' | 'finished'
     seq: 0,
     options: { ...DEFAULT_OPTIONS, ...options },
-    players: [], // { id, name, color, isBot, connected, pawns: [-1,-1,-1,-1], stats: { rolls, sixes, captures, captured } }
-    spectators: [], // { id, name, connected }
-    turnOrder: [], // array of player IDs in clockwise play order starting from randomly chosen first player
+    players: [],
+    spectators: [],
+    turnOrder: [],
     currentTurnIndex: 0,
     turnPhase: 'awaiting_roll', // 'awaiting_roll' | 'awaiting_move'
     diceValue: null,
     attemptsLeft: 1,
     consecutiveSixes: 0,
-    rankings: [], // player IDs in order of finishing (1st, 2nd, ...)
-    diceHistory: [0, 0, 0, 0, 0, 0], // counts of 1..6 for fairness transparency
+    rankings: [],
+    diceHistory: [0, 0, 0, 0, 0, 0],
     totalRolls: 0,
-    drawResult: null, // details of color & position shuffle animation
-    lastEvent: null, // last event payload for animations/sound
-    logs: [], // recent activity entries
+    drawResult: null,
+    lastEvent: null,
+    logs: [],
   };
 }
 
@@ -53,13 +74,12 @@ export function createPlayer(id, name, color, isBot = false) {
     isBot,
     connected: true,
     pawns: Array(PAWNS_PER_PLAYER).fill(-1),
-    stats: {
-      rolls: 0,
-      sixes: 0,
-      captures: 0,
-      captured: 0,
-    },
+    stats: createEmptyStats(),
   };
+}
+
+export function getStateMap(state) {
+  return getMapConfig(state?.options?.mapId || 'classic');
 }
 
 export function getActivePlayer(state) {
@@ -68,30 +88,28 @@ export function getActivePlayer(state) {
   return state.players.find((p) => p.id === id) || null;
 }
 
-export function isPlayerFinished(player) {
-  return player.pawns.every((p) => p >= TRACK_LENGTH);
+export function isPlayerFinished(player, mapId = 'classic') {
+  const map = getMapConfig(mapId);
+  return player.pawns.every((p) => p >= map.trackLength);
 }
 
 /**
  * Checks whether a player is completely locked in base (all pawns either in base -1
  * or packed tightly into the deepest home slots where NO roll 1..5 can move them).
- * Under classic rules, such a player gets up to 3 attempts to roll a 6.
  */
-export function isPlayerLockedInBase(player) {
+export function isPlayerLockedInBase(player, mapId = 'classic') {
+  const map = getMapConfig(mapId);
   const hasBasePawn = player.pawns.some((p) => p === -1);
   if (!hasBasePawn) return false;
 
-  // Any pawn on the main track can potentially move on rolls 1..5
-  const hasTrackPawn = player.pawns.some((p) => p >= 0 && p < TRACK_LENGTH);
+  const hasTrackPawn = player.pawns.some((p) => p >= 0 && p < map.trackLength);
   if (hasTrackPawn) return false;
 
-  // Remaining non-base pawns are all in home (40..43).
-  // Check if any home pawn has an empty slot deeper than it.
-  const homeSet = new Set(player.pawns.filter((p) => p >= TRACK_LENGTH));
+  const homeSet = new Set(player.pawns.filter((p) => p >= map.trackLength));
   for (const pos of homeSet) {
-    for (let target = pos + 1; target < TRACK_LENGTH + HOME_LENGTH; target++) {
+    for (let target = pos + 1; target < map.trackLength + map.homeLength; target++) {
       if (!homeSet.has(target)) {
-        return false; // Can still advance deeper inside home
+        return false;
       }
     }
   }
@@ -99,7 +117,8 @@ export function isPlayerLockedInBase(player) {
 }
 
 export function getInitialAttemptsForPlayer(state, player) {
-  if (state.options.threeAttemptsFromBase && isPlayerLockedInBase(player)) {
+  const mapId = state.options.mapId || 'classic';
+  if (state.options.threeAttemptsFromBase && isPlayerLockedInBase(player, mapId)) {
     return 3;
   }
   return 1;
@@ -107,46 +126,77 @@ export function getInitialAttemptsForPlayer(state, player) {
 
 /**
  * Computes all legal moves for a given player and dice roll.
- * Returns array of move descriptors:
- * { pawnIndex, fromProgress, toProgress, trackIndex, isSpawn, isHomeEntry, isSafeLanding, captures: [{ playerId, color, pawnIndex }] }
+ * Allows stacking MULTIPLE own pawns on safe squares when `options.safeSquares` is enabled!
+ * Resolves special Adventure map tiles (Turbo Boost +3, Portal +5, Golden Bonus Roll).
  */
 export function getValidMoves(state, playerId, diceValue) {
   const player = state.players.find((p) => p.id === playerId);
   if (!player || diceValue < 1 || diceValue > 6) return [];
 
+  const map = getStateMap(state);
+  const mapId = map.id;
   const moves = [];
   const ownProgressSet = new Set(player.pawns.filter((p) => p >= 0));
 
   for (let pawnIndex = 0; pawnIndex < player.pawns.length; pawnIndex++) {
     const fromProgress = player.pawns[pawnIndex];
-    let toProgress;
+    let rawProgress;
 
     if (fromProgress === -1) {
-      // Exiting base requires rolling a 6
       if (diceValue !== 6) continue;
-      toProgress = 0;
+      rawProgress = 0;
     } else {
-      toProgress = fromProgress + diceValue;
-      // Cannot overshoot home
-      if (toProgress >= TRACK_LENGTH + HOME_LENGTH) continue;
+      rawProgress = fromProgress + diceValue;
+      if (rawProgress >= map.trackLength + map.homeLength) continue;
     }
 
-    // Cannot land on your own pawn (neither on track nor in home)
-    if (ownProgressSet.has(toProgress)) continue;
+    // Check Adventure map special landing tiles (boost / portal)
+    let toProgress = rawProgress;
+    let viaProgress = null;
+    let specialEffect = null;
 
-    // Determine track index and potential captures
-    const destTrackIndex = getTrackIndex(player.color, toProgress);
+    if (rawProgress >= 0 && rawProgress < map.trackLength) {
+      const rawTrackIndex = getTrackIndex(player.color, rawProgress, mapId);
+      const boostDelta = map.boostTiles[rawTrackIndex] || 0;
+      const portalDelta = map.portalTiles[rawTrackIndex] || 0;
+
+      if (boostDelta > 0 && rawProgress + boostDelta < map.trackLength) {
+        viaProgress = rawProgress;
+        toProgress = rawProgress + boostDelta;
+        specialEffect = 'boost';
+      } else if (portalDelta > 0 && rawProgress + portalDelta < map.trackLength) {
+        viaProgress = rawProgress;
+        toProgress = rawProgress + portalDelta;
+        specialEffect = 'portal';
+      }
+    }
+
+    const destTrackIndex = getTrackIndex(player.color, toProgress, mapId);
     const isSafeLanding =
       destTrackIndex !== null &&
-      state.options.safeSquares &&
-      SAFE_TRACK_INDICES.includes(destTrackIndex);
+      Boolean(state.options.safeSquares) &&
+      map.safeIndices.includes(destTrackIndex);
 
+    const isBonusTile =
+      destTrackIndex !== null &&
+      map.bonusRollIndices.includes(destTrackIndex);
+
+    if (!specialEffect && isBonusTile) {
+      specialEffect = 'bonus';
+    }
+
+    // Allow stacking own pawns ONLY on safe squares; forbid landing on own pawn elsewhere (regular track or home slots)
+    if (ownProgressSet.has(toProgress) && !isSafeLanding) {
+      continue;
+    }
+
+    // Captures happen only on non-safe track tiles
     const captures = [];
     if (destTrackIndex !== null && !isSafeLanding) {
       for (const other of state.players) {
         if (other.id === player.id) continue;
         for (let oi = 0; oi < other.pawns.length; oi++) {
-          const otherTrack = getTrackIndex(other.color, other.pawns[oi]);
+          const otherTrack = getTrackIndex(other.color, other.pawns[oi], mapId);
           if (otherTrack === destTrackIndex) {
             captures.push({
               playerId: other.id,
@@ -163,11 +213,14 @@ export function getValidMoves(state, playerId, diceValue) {
     moves.push({
       pawnIndex,
       fromProgress,
+      viaProgress,
       toProgress,
       trackIndex: destTrackIndex,
       isSpawn: fromProgress === -1,
-      isHomeEntry: fromProgress < TRACK_LENGTH && toProgress >= TRACK_LENGTH,
+      isHomeEntry: fromProgress < map.trackLength && toProgress >= map.trackLength,
       isSafeLanding,
+      isBonusTile,
+      specialEffect,
       captures,
     });
   }
@@ -225,17 +278,12 @@ export function selectLobbyColor(state, playerId, targetColor) {
 
 /**
  * Randomizes base colors (optional) and starting turn order using CSPRNG Fisher-Yates shuffle.
- * Clockwise order around the board is always preserved (red -> blue -> green -> yellow),
- * starting from a uniformly randomly picked starting player!
  */
 export function assignColorsAndOrder(state, { randomizeColors = true, randomizeFirst = true } = {}) {
   const count = state.players.length;
   if (count < 2) return null;
 
   if (randomizeColors) {
-    // Pick colors symmetrically for 2 players? Wait: for 2 players, opposite corners (red+green or blue+yellow)
-    // is even more balanced and classic! Or random from all 4 colors? Wait: on a 40-tile circular board,
-    // opposite corners are 20 tiles apart (exact symmetry for 2 players!). For 3-4 players, any random subset.
     let availableColors;
     if (count === 2) {
       const pairs = [
@@ -254,12 +302,10 @@ export function assignColorsAndOrder(state, { randomizeColors = true, randomizeF
     });
   }
 
-  // Sort players clockwise according to board geometry (red -> blue -> green -> yellow)
   const clockwisePlayers = [...state.players].sort(
     (a, b) => COLORS.indexOf(a.color) - COLORS.indexOf(b.color)
   );
 
-  // Pick starting player index in clockwise order
   let startOffset = 0;
   if (randomizeFirst) {
     startOffset = secureShuffle(clockwisePlayers.map((_, i) => i))[0];
@@ -297,10 +343,9 @@ export function startGame(state) {
     return { ok: false, error: 'Potrzeba co najmniej 2 graczy.' };
   }
 
-  // Reset pawns & stats
   for (const p of state.players) {
     p.pawns = Array(PAWNS_PER_PLAYER).fill(-1);
-    p.stats = { rolls: 0, sixes: 0, captures: 0, captured: 0 };
+    p.stats = createEmptyStats();
   }
 
   const drawResult = assignColorsAndOrder(state, {
@@ -339,12 +384,13 @@ export function startGame(state) {
  * Advances turn to the next unfinished player.
  */
 function advanceTurn(state) {
+  const mapId = state.options.mapId || 'classic';
   const n = state.turnOrder.length;
   for (let offset = 1; offset <= n; offset++) {
     const nextIdx = (state.currentTurnIndex + offset) % n;
     const nextId = state.turnOrder[nextIdx];
     const nextPlayer = state.players.find((p) => p.id === nextId);
-    if (nextPlayer && !isPlayerFinished(nextPlayer)) {
+    if (nextPlayer && !isPlayerFinished(nextPlayer, mapId)) {
       state.currentTurnIndex = nextIdx;
       state.turnPhase = 'awaiting_roll';
       state.diceValue = null;
@@ -358,7 +404,6 @@ function advanceTurn(state) {
 
 /**
  * Executes a fair dice roll for the active player.
- * Optionally accepts `forcedRoll` strictly for deterministic unit tests.
  */
 export function performRoll(state, playerId, forcedRoll = null) {
   if (state.phase !== 'playing') return { ok: false, error: 'Gra nie trwa.' };
@@ -373,7 +418,13 @@ export function performRoll(state, playerId, forcedRoll = null) {
   state.diceValue = roll;
   state.totalRolls += 1;
   state.diceHistory[roll - 1] += 1;
+
+  if (!active.stats) active.stats = createEmptyStats();
+  if (!Array.isArray(active.stats.diceCounts)) active.stats.diceCounts = [0, 0, 0, 0, 0, 0];
   active.stats.rolls += 1;
+  active.stats.rollSum = (active.stats.rollSum || 0) + roll;
+  active.stats.diceCounts[roll - 1] += 1;
+
   if (roll === 6) {
     active.stats.sixes += 1;
     state.consecutiveSixes += 1;
@@ -401,7 +452,6 @@ export function performRoll(state, playerId, forcedRoll = null) {
     return { ok: true, event: state.lastEvent };
   }
 
-  // No legal moves for this roll
   if (state.attemptsLeft > 1) {
     state.attemptsLeft -= 1;
     state.turnPhase = 'awaiting_roll';
@@ -420,7 +470,6 @@ export function performRoll(state, playerId, forcedRoll = null) {
     return { ok: true, event: state.lastEvent };
   }
 
-  // Turn ends due to no valid moves
   pushLog(state, `${active.name} wyrzucił(a) ${roll} — brak ruchu.`);
   const nextPlayer = advanceTurn(state);
   state.lastEvent = {
@@ -455,6 +504,7 @@ export function performMove(state, playerId, pawnIndex) {
     return { ok: false, error: 'Nieprawidłowy ruch pionkiem.' };
   }
 
+  const mapId = state.options.mapId || 'classic';
   const rolledSix = state.diceValue === 6;
 
   // Apply move
@@ -471,7 +521,13 @@ export function performMove(state, playerId, pawnIndex) {
     }
   }
 
-  if (move.isSpawn) {
+  if (move.specialEffect === 'boost') {
+    pushLog(state, `⚡ ${active.name} odpalił(a) TURBO (+3 pola)!`);
+  } else if (move.specialEffect === 'portal') {
+    pushLog(state, `🌀 ${active.name} wskoczył(a) w PORTAL (+5 pól)!`);
+  } else if (move.isBonusTile) {
+    pushLog(state, `⭐ ${active.name} zdobywa dodatkowy rzut ze Złotego Pola!`);
+  } else if (move.isSpawn) {
     pushLog(state, `${active.name} wprowadził(a) pionek na planszę.`);
   } else if (move.isHomeEntry) {
     pushLog(state, `🏠 ${active.name} wprowadził(a) pionek do domku!`);
@@ -479,18 +535,15 @@ export function performMove(state, playerId, pawnIndex) {
     pushLog(state, `🛡️ ${active.name} stanął/stanęła na polu bezpiecznym.`);
   }
 
-  // Check if player just finished all 4 pawns
   let playerJustFinished = false;
-  if (isPlayerFinished(active) && !state.rankings.includes(active.id)) {
+  if (isPlayerFinished(active, mapId) && !state.rankings.includes(active.id)) {
     state.rankings.push(active.id);
     playerJustFinished = true;
     const place = state.rankings.length;
     pushLog(state, `🏆 ${active.name} ukończył(a) grę na ${place}. miejscu!`);
   }
 
-  // Check if match is finished (when n-1 players finished, or 1st player wins in 2p,
-  // actually in Chińczyk once only 1 unfinished player remains, assign them last place & end match!)
-  const unfinished = state.players.filter((p) => !isPlayerFinished(p));
+  const unfinished = state.players.filter((p) => !isPlayerFinished(p, mapId));
   let matchFinished = false;
   if (unfinished.length <= 1) {
     if (unfinished.length === 1 && !state.rankings.includes(unfinished[0].id)) {
@@ -506,14 +559,18 @@ export function performMove(state, playerId, pawnIndex) {
   let nextPlayerId = null;
 
   if (!matchFinished) {
-    if (rolledSix && !playerJustFinished) {
-      // Bonus roll for rolling 6!
+    if ((rolledSix || move.isBonusTile) && !playerJustFinished) {
       bonusTurn = true;
       state.turnPhase = 'awaiting_roll';
       state.diceValue = null;
       state.attemptsLeft = getInitialAttemptsForPlayer(state, active);
       nextPlayerId = active.id;
-      pushLog(state, `🎲 ${active.name} ma dodatkowy rzut za szóstkę!`);
+      pushLog(
+        state,
+        rolledSix
+          ? `🎲 ${active.name} ma dodatkowy rzut za szóstkę!`
+          : `⭐ ${active.name} ma dodatkowy rzut za Złote Pole!`
+      );
     } else {
       const next = advanceTurn(state);
       nextPlayerId = next ? next.id : null;
@@ -525,13 +582,17 @@ export function performMove(state, playerId, pawnIndex) {
     type: 'PAWN_MOVED',
     seq: state.seq,
     playerId,
+    playerName: active.name,
     color: active.color,
     pawnIndex,
     fromProgress: move.fromProgress,
+    viaProgress: move.viaProgress,
     toProgress: move.toProgress,
     isSpawn: move.isSpawn,
     isHomeEntry: move.isHomeEntry,
     isSafeLanding: move.isSafeLanding,
+    isBonusTile: move.isBonusTile,
+    specialEffect: move.specialEffect,
     captures: move.captures,
     bonusTurn,
     playerJustFinished,
@@ -557,7 +618,7 @@ export function resetToLobby(state) {
   state.drawResult = null;
   for (const p of state.players) {
     p.pawns = Array(PAWNS_PER_PLAYER).fill(-1);
-    p.stats = { rolls: 0, sixes: 0, captures: 0, captured: 0 };
+    p.stats = createEmptyStats();
   }
   state.seq += 1;
   state.lastEvent = { type: 'RETURNED_TO_LOBBY', seq: state.seq };
